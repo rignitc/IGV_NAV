@@ -8,8 +8,12 @@
     name="steering_config_file"
     default="$(find rocker_bogie_hardware)/config/st3215_steering_params.yaml"/>
   <xacro:arg name="enable_steering" default="false"/>
+  <xacro:arg name="use_sim" default="false"/>
+  <xacro:arg name="sim_controllers_file" default=""/>
 
-  <xacro:include filename="$(find rocker_bogie_hardware)/urdf/rover.ros2_control.xacro"/>
+  <xacro:unless value="$(arg use_sim)">
+    <xacro:include filename="$(find rocker_bogie_hardware)/urdf/rover.ros2_control.xacro"/>
+  </xacro:unless>
 
   <!-- Rover dimensions matching rocker_bogie_control/config/rover_params.yaml -->
   <xacro:property name="d1" value="0.177"/>
@@ -172,10 +176,101 @@
     joint_name="middle_wheel_joint_right" link_name="middle_wheel_link_right"
     parent_link="base_link" x="0.0" y="${-d4}" z="${-chassis_height_above_axle}"/>
 
-  <xacro:esp32_drive_imu_ros2_control config_file="$(arg config_file)"/>
+  <xacro:unless value="$(arg use_sim)">
+    <xacro:esp32_drive_imu_ros2_control config_file="$(arg config_file)"/>
 
-  <xacro:if value="$(arg enable_steering)">
-    <xacro:st3215_steering_ros2_control config_file="$(arg steering_config_file)"/>
+    <xacro:if value="$(arg enable_steering)">
+      <xacro:st3215_steering_ros2_control config_file="$(arg steering_config_file)"/>
+    </xacro:if>
+  </xacro:unless>
+
+  <xacro:if value="$(arg use_sim)">
+    <ros2_control name="GazeboSimSystem" type="system">
+      <hardware>
+        <plugin>gz_ros2_control/GazeboSimSystem</plugin>
+      </hardware>
+      <joint name="front_wheel_joint_left">
+        <command_interface name="velocity"/>
+        <state_interface name="position"/>
+        <state_interface name="velocity"/>
+      </joint>
+      <joint name="middle_wheel_joint_left">
+        <command_interface name="velocity"/>
+        <state_interface name="position"/>
+        <state_interface name="velocity"/>
+      </joint>
+      <joint name="rear_wheel_joint_left">
+        <command_interface name="velocity"/>
+        <state_interface name="position"/>
+        <state_interface name="velocity"/>
+      </joint>
+      <joint name="front_wheel_joint_right">
+        <command_interface name="velocity"/>
+        <state_interface name="position"/>
+        <state_interface name="velocity"/>
+      </joint>
+      <joint name="middle_wheel_joint_right">
+        <command_interface name="velocity"/>
+        <state_interface name="position"/>
+        <state_interface name="velocity"/>
+      </joint>
+      <joint name="rear_wheel_joint_right">
+        <command_interface name="velocity"/>
+        <state_interface name="position"/>
+        <state_interface name="velocity"/>
+      </joint>
+      <joint name="front_steer_joint_left">
+        <command_interface name="position"/>
+        <state_interface name="position"/>
+      </joint>
+      <joint name="rear_steer_joint_left">
+        <command_interface name="position"/>
+        <state_interface name="position"/>
+      </joint>
+      <joint name="front_steer_joint_right">
+        <command_interface name="position"/>
+        <state_interface name="position"/>
+      </joint>
+      <joint name="rear_steer_joint_right">
+        <command_interface name="position"/>
+        <state_interface name="position"/>
+      </joint>
+    </ros2_control>
+
+    <gazebo>
+      <plugin filename="gz_ros2_control-system" name="gz_ros2_control::GazeboSimROS2ControlPlugin">
+        <parameters>$(arg sim_controllers_file)</parameters>
+      </plugin>
+    </gazebo>
+
+    <gazebo reference="camera_link">
+      <sensor name="d435i_rgbd" type="rgbd_camera">
+        <always_on>true</always_on>
+        <update_rate>15</update_rate>
+        <topic>d435i</topic>
+        <gz_frame_id>camera_link</gz_frame_id>
+        <camera>
+          <horizontal_fov>1.5184</horizontal_fov>
+          <image>
+            <width>640</width>
+            <height>480</height>
+          </image>
+          <clip>
+            <near>0.15</near>
+            <far>10.0</far>
+          </clip>
+        </camera>
+      </sensor>
+    </gazebo>
+
+    <gazebo reference="imu_link">
+      <sensor name="d435i_imu" type="imu">
+        <always_on>true</always_on>
+        <update_rate>100</update_rate>
+        <topic>imu_raw</topic>
+        <gz_frame_id>imu_link</gz_frame_id>
+      </sensor>
+    </gazebo>
   </xacro:if>
 
 </robot>

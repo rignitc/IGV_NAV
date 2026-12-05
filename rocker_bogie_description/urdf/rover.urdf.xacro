@@ -9,6 +9,7 @@
     default="$(find rocker_bogie_hardware)/config/st3215_steering_params.yaml"/>
   <xacro:arg name="enable_steering" default="false"/>
   <xacro:arg name="use_sim" default="false"/>
+  <xacro:arg name="enable_sim_camera" default="true"/>
   <xacro:arg name="sim_controllers_file" default=""/>
 
   <xacro:unless value="$(arg use_sim)">
@@ -243,25 +244,27 @@
       </plugin>
     </gazebo>
 
-    <gazebo reference="camera_link">
-      <sensor name="d435i_rgbd" type="rgbd_camera">
-        <always_on>true</always_on>
-        <update_rate>15</update_rate>
-        <topic>d435i</topic>
-        <gz_frame_id>camera_link</gz_frame_id>
-        <camera>
-          <horizontal_fov>1.5184</horizontal_fov>
-          <image>
-            <width>640</width>
-            <height>480</height>
-          </image>
-          <clip>
-            <near>0.15</near>
-            <far>10.0</far>
-          </clip>
-        </camera>
-      </sensor>
-    </gazebo>
+    <xacro:if value="$(arg enable_sim_camera)">
+      <gazebo reference="camera_link">
+        <sensor name="d435i_rgbd" type="rgbd_camera">
+          <always_on>true</always_on>
+          <update_rate>15</update_rate>
+          <topic>d435i</topic>
+          <gz_frame_id>camera_link</gz_frame_id>
+          <camera>
+            <horizontal_fov>1.5184</horizontal_fov>
+            <image>
+              <width>640</width>
+              <height>480</height>
+            </image>
+            <clip>
+              <near>0.15</near>
+              <far>10.0</far>
+            </clip>
+          </camera>
+        </sensor>
+      </gazebo>
+    </xacro:if>
 
     <gazebo reference="imu_link">
       <sensor name="d435i_imu" type="imu">

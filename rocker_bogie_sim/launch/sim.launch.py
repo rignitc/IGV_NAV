@@ -33,6 +33,11 @@ def generate_launch_description():
         default_value='true',
         description='Also start EKF + RTAB-Map + Nav2 (slam_nav2.launch.py)',
     )
+    enable_sim_camera_arg = DeclareLaunchArgument(
+        'enable_sim_camera',
+        default_value='true',
+        description='Enable Gazebo RGB-D camera rendering (set false on headless Pi without GPU/X11)',
+    )
     world_arg = DeclareLaunchArgument(
         'world',
         default_value=default_world,
@@ -40,7 +45,7 @@ def generate_launch_description():
     )
 
     gz_args = PythonExpression([
-        "'-s -r ' + '", LaunchConfiguration('world'), "' if '",
+        "'--headless-rendering -s -r ' + '", LaunchConfiguration('world'), "' if '",
         LaunchConfiguration('headless'), "' == 'true' else '-r ' + '",
         LaunchConfiguration('world'), "'"
     ])
@@ -56,7 +61,9 @@ def generate_launch_description():
         Command([
             'xacro ',
             default_urdf,
-            ' use_sim:=true sim_controllers_file:=',
+            ' use_sim:=true enable_sim_camera:=',
+            LaunchConfiguration('enable_sim_camera'),
+            ' sim_controllers_file:=',
             default_controllers,
         ]),
         value_type=str,
@@ -142,6 +149,7 @@ def generate_launch_description():
     return LaunchDescription([
         headless_arg,
         launch_nav_arg,
+        enable_sim_camera_arg,
         world_arg,
         gz_sim,
         robot_state_publisher,

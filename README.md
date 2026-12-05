@@ -80,6 +80,8 @@ Each topic has its own dedicated guide inside `docs/` so you can jump straight t
 
 ## Quick Start
 
+> **All Test & Terminal Commands:** See **[Launch_Cmds.md](Launch_Cmds.md)** for copy-paste multi-terminal commands (Gazebo Sim Twin, ESP32-S3 bench test, handheld D435i SLAM, and full rover stack).
+
 > **Two-device workflow (Laptop + Raspberry Pi)?**  
 > Use **[Setup on a Laptop](docs/setup-laptop.md)** to flash `esp32_s3_firmware` with PlatformIO and teleop/monitor over Wi-Fi alongside SSH, while the Pi uses **[Setup on a Raspberry Pi](docs/setup-raspberry-pi.md)** to run the full ROS 2 + navigation stack without PlatformIO.  
 > First time bringing up physical hardware? Follow the **[Hardware Bringup Checklist](docs/hardware-bringup-checklist.md)**. For a single-machine setup, see **[Setup on a New Device](docs/setup-new-device.md)**.

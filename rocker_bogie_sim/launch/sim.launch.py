@@ -2,8 +2,9 @@ import os
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
+from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, RegisterEventHandler
 from launch.conditions import IfCondition
+from launch.event_handlers import OnProcessExit
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import Command, LaunchConfiguration, PythonExpression
 from launch_ros.actions import Node
@@ -131,6 +132,13 @@ def generate_launch_description():
         condition=IfCondition(LaunchConfiguration('launch_nav')),
     )
 
+    spawn_controllers = RegisterEventHandler(
+        OnProcessExit(
+            target_action=spawn_rover,
+            on_exit=[joint_state_spawner, wheel_spawner, steering_spawner],
+        )
+    )
+
     return LaunchDescription([
         headless_arg,
         launch_nav_arg,
@@ -139,9 +147,7 @@ def generate_launch_description():
         robot_state_publisher,
         spawn_rover,
         gz_bridge,
-        joint_state_spawner,
-        wheel_spawner,
-        steering_spawner,
+        spawn_controllers,
         control_launch,
         nav_launch,
     ])

@@ -53,6 +53,31 @@
       </link>
     </model>
 
+    <!-- Asymmetric climbable bumps (testing left vs right rocker-bogie articulation) -->
+    <model name="bump_left_1">
+      <static>true</static>
+      <pose>1.0 0.25 0.025 0 0 0</pose>
+      <link name="link">
+        <collision name="col"><geometry><box><size>0.18 0.45 0.05</size></box></geometry></collision>
+        <visual name="vis">
+          <geometry><box><size>0.18 0.45 0.05</size></box></geometry>
+          <material><ambient>0.55 0.35 0.20 1</ambient><diffuse>0.65 0.42 0.25 1</diffuse></material>
+        </visual>
+      </link>
+    </model>
+
+    <model name="bump_right_2">
+      <static>true</static>
+      <pose>1.8 -0.25 0.030 0 0 0</pose>
+      <link name="link">
+        <collision name="col"><geometry><box><size>0.20 0.45 0.06</size></box></geometry></collision>
+        <visual name="vis">
+          <geometry><box><size>0.20 0.45 0.06</size></box></geometry>
+          <material><ambient>0.55 0.35 0.20 1</ambient><diffuse>0.65 0.42 0.25 1</diffuse></material>
+        </visual>
+      </link>
+    </model>
+
     <!-- Gentle traversable ramp (testing rocker-bogie pitch & EKF 3D) -->
     <model name="ramp_1">
       <static>true</static>

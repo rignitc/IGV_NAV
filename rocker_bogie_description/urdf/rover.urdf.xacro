@@ -26,12 +26,20 @@
   <xacro:property name="chassis_height_above_axle" value="0.145"/>
   <xacro:property name="steer_limit" value="1.15"/>
   <xacro:property name="steer_pivot_offset_z" value="0.045"/>
+  <xacro:property name="bogie_x" value="0.137"/>
+  <xacro:property name="bogie_z_offset" value="0.060"/>
 
   <!-- RealSense D435i mounting offset relative to base_link (update with physical measurement) -->
   <xacro:property name="camera_x" value="0.280"/>
   <xacro:property name="camera_y" value="0.0"/>
   <xacro:property name="camera_z" value="0.110"/>
   <xacro:property name="camera_pitch" value="0.0"/>
+
+  <!-- Passive suspension joints are revolute in Gazebo sim, fixed on real hardware without pivot encoders -->
+  <xacro:property name="susp_joint_type" value="fixed"/>
+  <xacro:if value="$(arg use_sim)">
+    <xacro:property name="susp_joint_type" value="revolute"/>
+  </xacro:if>
 
   <material name="chassis_gray">
     <color rgba="0.35 0.38 0.42 1.0"/>
@@ -41,6 +49,9 @@
   </material>
   <material name="steer_blue">
     <color rgba="0.20 0.45 0.75 1.0"/>
+  </material>
+  <material name="link_silver">
+    <color rgba="0.65 0.68 0.72 1.0"/>
   </material>
 
   <link name="base_footprint"/>
@@ -66,7 +77,7 @@
       </geometry>
     </collision>
     <inertial>
-      <origin xyz="-0.018 0 0" rpy="0 0 0"/>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
       <mass value="10.0"/>
       <inertia ixx="0.10" ixy="0.0" ixz="0.0" iyy="0.30" iyz="0.0" izz="0.35"/>
     </inertial>
@@ -118,7 +129,7 @@
     </joint>
   </xacro:macro>
 
-  <xacro:macro name="steered_corner_wheel" params="steer_joint steer_link wheel_joint wheel_link x y">
+  <xacro:macro name="steered_corner_wheel" params="steer_joint steer_link wheel_joint wheel_link parent_link x y z">
     <link name="${steer_link}">
       <visual>
         <origin xyz="0 0 0" rpy="0 0 0"/>
@@ -135,11 +146,11 @@
     </link>
 
     <joint name="${steer_joint}" type="revolute">
-      <parent link="base_link"/>
+      <parent link="${parent_link}"/>
       <child link="${steer_link}"/>
-      <origin xyz="${x} ${y} ${-chassis_height_above_axle + steer_pivot_offset_z}" rpy="0 0 0"/>
+      <origin xyz="${x} ${y} ${z}" rpy="0 0 0"/>
       <axis xyz="0 0 1"/>
-      <limit lower="${-steer_limit}" upper="${steer_limit}" effort="3.0" velocity="4.0"/>
+      <limit lower="${-steer_limit}" upper="${steer_limit}" effort="5.0" velocity="4.0"/>
     </joint>
 
     <xacro:drive_wheel
@@ -151,31 +162,89 @@
       z="${-steer_pivot_offset_z}"/>
   </xacro:macro>
 
-  <!-- 4 Steered Corner Wheels -->
-  <xacro:steered_corner_wheel
-    steer_joint="front_steer_joint_left" steer_link="front_steer_link_left"
-    wheel_joint="front_wheel_joint_left" wheel_link="front_wheel_link_left"
-    x="${d3}" y="${d1}"/>
-  <xacro:steered_corner_wheel
-    steer_joint="rear_steer_joint_left" steer_link="rear_steer_link_left"
-    wheel_joint="rear_wheel_joint_left" wheel_link="rear_wheel_link_left"
-    x="${-d2}" y="${d1}"/>
-  <xacro:steered_corner_wheel
-    steer_joint="front_steer_joint_right" steer_link="front_steer_link_right"
-    wheel_joint="front_wheel_joint_right" wheel_link="front_wheel_link_right"
-    x="${d3}" y="${-d1}"/>
-  <xacro:steered_corner_wheel
-    steer_joint="rear_steer_joint_right" steer_link="rear_steer_link_right"
-    wheel_joint="rear_wheel_joint_right" wheel_link="rear_wheel_link_right"
-    x="${-d2}" y="${-d1}"/>
+  <xacro:macro name="rocker_bogie_side" params="side side_sign">
+    <link name="rocker_link_${side}">
+      <visual>
+        <origin xyz="${-d2 / 2.0} 0 -0.04" rpy="0 0 0"/>
+        <geometry>
+          <box size="${d2 + 0.12} 0.025 0.025"/>
+        </geometry>
+        <material name="link_silver"/>
+      </visual>
+      <inertial>
+        <origin xyz="${-d2 / 2.0} 0 -0.04" rpy="0 0 0"/>
+        <mass value="0.6"/>
+        <inertia ixx="0.002" ixy="0.0" ixz="0.0" iyy="0.008" iyz="0.0" izz="0.008"/>
+      </inertial>
+    </link>
 
-  <!-- 2 Fixed Middle Drive Wheels -->
-  <xacro:drive_wheel
-    joint_name="middle_wheel_joint_left" link_name="middle_wheel_link_left"
-    parent_link="base_link" x="0.0" y="${d4}" z="${-chassis_height_above_axle}"/>
-  <xacro:drive_wheel
-    joint_name="middle_wheel_joint_right" link_name="middle_wheel_link_right"
-    parent_link="base_link" x="0.0" y="${-d4}" z="${-chassis_height_above_axle}"/>
+    <joint name="rocker_joint_${side}" type="${susp_joint_type}">
+      <parent link="base_link"/>
+      <child link="rocker_link_${side}"/>
+      <origin xyz="0.0 ${side_sign * d1} 0.0" rpy="0 0 0"/>
+      <axis xyz="0 1 0"/>
+      <xacro:if value="$(arg use_sim)">
+        <limit lower="-0.30" upper="0.30" effort="20.0" velocity="2.0"/>
+        <dynamics damping="3.0" friction="0.2"/>
+      </xacro:if>
+    </joint>
+
+    <xacro:if value="$(arg use_sim)">
+      <gazebo reference="rocker_joint_${side}">
+        <springStiffness>25.0</springStiffness>
+        <springReference>0.0</springReference>
+      </gazebo>
+    </xacro:if>
+
+    <link name="bogie_link_${side}">
+      <visual>
+        <origin xyz="0.0 0.0 -0.02" rpy="0 0 0"/>
+        <geometry>
+          <box size="${d3} 0.025 0.025"/>
+        </geometry>
+        <material name="link_silver"/>
+      </visual>
+      <inertial>
+        <origin xyz="0.0 0.0 -0.02" rpy="0 0 0"/>
+        <mass value="0.5"/>
+        <inertia ixx="0.001" ixy="0.0" ixz="0.0" iyy="0.004" iyz="0.0" izz="0.004"/>
+      </inertial>
+    </link>
+
+    <joint name="bogie_joint_${side}" type="${susp_joint_type}">
+      <parent link="rocker_link_${side}"/>
+      <child link="bogie_link_${side}"/>
+      <origin xyz="${bogie_x} 0.0 ${-chassis_height_above_axle + bogie_z_offset}" rpy="0 0 0"/>
+      <axis xyz="0 1 0"/>
+      <xacro:if value="$(arg use_sim)">
+        <limit lower="-0.45" upper="0.45" effort="20.0" velocity="2.0"/>
+        <dynamics damping="1.5" friction="0.1"/>
+      </xacro:if>
+    </joint>
+
+    <!-- Front steered wheel on bogie -->
+    <xacro:steered_corner_wheel
+      steer_joint="front_steer_joint_${side}" steer_link="front_steer_link_${side}"
+      wheel_joint="front_wheel_joint_${side}" wheel_link="front_wheel_link_${side}"
+      parent_link="bogie_link_${side}"
+      x="${d3 - bogie_x}" y="0.0" z="${steer_pivot_offset_z - bogie_z_offset}"/>
+
+    <!-- Middle fixed wheel on bogie -->
+    <xacro:drive_wheel
+      joint_name="middle_wheel_joint_${side}" link_name="middle_wheel_link_${side}"
+      parent_link="bogie_link_${side}"
+      x="${-bogie_x}" y="${side_sign * (d4 - d1)}" z="${-bogie_z_offset}"/>
+
+    <!-- Rear steered wheel on rocker -->
+    <xacro:steered_corner_wheel
+      steer_joint="rear_steer_joint_${side}" steer_link="rear_steer_link_${side}"
+      wheel_joint="rear_wheel_joint_${side}" wheel_link="rear_wheel_link_${side}"
+      parent_link="rocker_link_${side}"
+      x="${-d2}" y="0.0" z="${-chassis_height_above_axle + steer_pivot_offset_z}"/>
+  </xacro:macro>
+
+  <xacro:rocker_bogie_side side="left" side_sign="1.0"/>
+  <xacro:rocker_bogie_side side="right" side_sign="-1.0"/>
 
   <xacro:unless value="$(arg use_sim)">
     <xacro:esp32_drive_imu_ros2_control config_file="$(arg config_file)"/>
@@ -234,6 +303,18 @@
       </joint>
       <joint name="rear_steer_joint_right">
         <command_interface name="position"/>
+        <state_interface name="position"/>
+      </joint>
+      <joint name="rocker_joint_left">
+        <state_interface name="position"/>
+      </joint>
+      <joint name="rocker_joint_right">
+        <state_interface name="position"/>
+      </joint>
+      <joint name="bogie_joint_left">
+        <state_interface name="position"/>
+      </joint>
+      <joint name="bogie_joint_right">
         <state_interface name="position"/>
       </joint>
     </ros2_control>

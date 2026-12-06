@@ -94,6 +94,13 @@ def generate_launch_description():
         output='screen',
     )
 
+    world_markers = Node(
+        package='rocker_bogie_sim',
+        executable='world_markers.py',
+        parameters=[{'world': LaunchConfiguration('world'), 'use_sim_time': True}],
+        output='screen',
+    )
+
     joint_state_spawner = Node(
         package='controller_manager',
         executable='spawner',
@@ -155,6 +162,7 @@ def generate_launch_description():
         robot_state_publisher,
         spawn_rover,
         gz_bridge,
+        world_markers,
         spawn_controllers,
         control_launch,
         nav_launch,

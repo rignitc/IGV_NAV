@@ -12,6 +12,10 @@ controller_manager:
     steering_controller:
       type: position_controllers/JointGroupPositionController
 
+joint_state_broadcaster:
+  ros__parameters:
+    use_urdf_to_filter: false
+
 wheel_controller:
   ros__parameters:
     joints:

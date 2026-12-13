@@ -38,6 +38,11 @@ def generate_launch_description():
         default_value='true',
         description='Enable Gazebo RGB-D camera rendering (set false on headless Pi without GPU/X11)',
     )
+    enable_steering_arg = DeclareLaunchArgument(
+        'enable_steering',
+        default_value='false',
+        description='Enable 4-corner steering joints & Ackermann/point-turn mode (false = 6-wheel skid-steer)',
+    )
     world_arg = DeclareLaunchArgument(
         'world',
         default_value=default_world,
@@ -63,6 +68,8 @@ def generate_launch_description():
             default_urdf,
             ' use_sim:=true enable_sim_camera:=',
             LaunchConfiguration('enable_sim_camera'),
+            ' enable_steering:=',
+            LaunchConfiguration('enable_steering'),
             ' sim_controllers_file:=',
             default_controllers,
         ]),
@@ -97,7 +104,13 @@ def generate_launch_description():
     world_markers = Node(
         package='rocker_bogie_sim',
         executable='world_markers.py',
-        parameters=[{'world': LaunchConfiguration('world'), 'use_sim_time': True}],
+        parameters=[{
+            'world': LaunchConfiguration('world'),
+            'use_sim_time': True,
+            'publish_gt_tf': PythonExpression([
+                "'", LaunchConfiguration('launch_nav'), "' != 'true'"
+            ]),
+        }],
         output='screen',
     )
 
@@ -120,6 +133,7 @@ def generate_launch_description():
         executable='spawner',
         arguments=['steering_controller', '--controller-manager', '/controller_manager'],
         output='screen',
+        condition=IfCondition(LaunchConfiguration('enable_steering')),
     )
 
     control_launch = IncludeLaunchDescription(
@@ -128,9 +142,8 @@ def generate_launch_description():
         ),
         launch_arguments={
             'use_sim_time': 'true',
-            'publish_tf': PythonExpression([
-                "'false' if '", LaunchConfiguration('launch_nav'), "' == 'true' else 'true'"
-            ]),
+            'enable_steering': LaunchConfiguration('enable_steering'),
+            'publish_tf': 'false',
         }.items(),
     )
 
@@ -157,6 +170,7 @@ def generate_launch_description():
         headless_arg,
         launch_nav_arg,
         enable_sim_camera_arg,
+        enable_steering_arg,
         world_arg,
         gz_sim,
         robot_state_publisher,

@@ -42,9 +42,18 @@ class RoverGeometry:
     max_wheel_angular_vel: float = 23.35  # ~223 RPM default OSR drive motor
     linear_deadband: float = 1e-3
     angular_deadband: float = 1e-3
+    skid_steer_track_scale: float = 1.4
 
     def __post_init__(self) -> None:
-        for name in ('d1', 'd2', 'd3', 'd4', 'wheel_radius', 'max_wheel_angular_vel'):
+        for name in (
+            'd1',
+            'd2',
+            'd3',
+            'd4',
+            'wheel_radius',
+            'max_wheel_angular_vel',
+            'skid_steer_track_scale',
+        ):
             if getattr(self, name) <= 0.0:
                 raise ValueError(f'{name} must be positive, got {getattr(self, name)}')
         if self.min_turning_radius <= self.d1:
@@ -66,6 +75,14 @@ class RoverGeometry:
     @property
     def max_wheel_linear_vel(self) -> float:
         return self.wheel_radius * self.max_wheel_angular_vel
+
+    @property
+    def skid_effective_half_track(self) -> float:
+        """Effective half-track [m] matching 6-wheel least squares scaled for tire scrub."""
+        geom_half_track = (2.0 * self.d1 * self.d1 + self.d4 * self.d4) / (
+            2.0 * self.d1 + self.d4
+        )
+        return geom_half_track * self.skid_steer_track_scale
 
     @property
     def effective_min_turning_radius(self) -> float:
@@ -177,6 +194,7 @@ class RockerBogieKinematics:
         angular_z: float,
         last_steering: Optional[SteeringAngles] = None,
         center_on_stop: bool = False,
+        enable_steering: bool = True,
     ) -> KinematicsOutput:
         """Convert body twist (linear_x [m/s], angular_z [rad/s]) to wheel & servo commands."""
         if not (math.isfinite(linear_x) and math.isfinite(angular_z)):
@@ -189,10 +207,13 @@ class RockerBogieKinematics:
         if not has_linear and not has_angular:
             held_steering = (
                 SteeringAngles()
-                if (center_on_stop or last_steering is None)
+                if (not enable_steering or center_on_stop or last_steering is None)
                 else last_steering
             )
             return KinematicsOutput(WheelVelocities(), held_steering, 'stop')
+
+        if not enable_steering:
+            return self._compute_skid_steer(linear_x if has_linear else 0.0, angular_z if has_angular else 0.0)
 
         if not has_linear and has_angular:
             return self._compute_point_turn(angular_z)
@@ -214,6 +235,26 @@ class RockerBogieKinematics:
             wheels=WheelVelocities(*([wheel_omega] * 6)),
             steering=SteeringAngles(),
             mode='straight',
+        )
+
+    def _compute_skid_steer(self, linear_x: float, angular_z: float) -> KinematicsOutput:
+        g = self.geometry
+        half_track = g.skid_effective_half_track
+        v_left = linear_x - angular_z * half_track
+        v_right = linear_x + angular_z * half_track
+
+        peak = max(abs(v_left), abs(v_right))
+        if peak > g.max_wheel_linear_vel and peak > 0.0:
+            scale = g.max_wheel_linear_vel / peak
+            v_left *= scale
+            v_right *= scale
+
+        w_left = v_left / g.wheel_radius
+        w_right = v_right / g.wheel_radius
+        return KinematicsOutput(
+            wheels=WheelVelocities(w_left, w_left, w_left, w_right, w_right, w_right),
+            steering=SteeringAngles(),
+            mode='skid_steer',
         )
 
     def _compute_point_turn(self, angular_z: float) -> KinematicsOutput:
@@ -340,9 +381,11 @@ class RockerBogieKinematics:
         self,
         measured_wheels: WheelVelocities,
         measured_steering: SteeringAngles,
+        enable_steering: bool = True,
     ) -> Tuple[float, float]:
         """Estimate (linear_x [m/s], angular_z [rad/s]) via 6-wheel least squares."""
         r_w = self.geometry.wheel_radius
+        steering_for_fk = measured_steering if enable_steering else SteeringAngles()
         s00 = 0.0
         s01 = 0.0
         s11 = 0.0
@@ -352,7 +395,7 @@ class RockerBogieKinematics:
         for wheel_omega, (_, x, y, steer_attr) in zip(
             measured_wheels.as_tuple(), self._wheel_layout
         ):
-            delta = getattr(measured_steering, steer_attr) if steer_attr is not None else 0.0
+            delta = getattr(steering_for_fk, steer_attr) if steer_attr is not None else 0.0
             c = math.cos(delta)
             s = math.sin(delta)
             a0 = c
@@ -371,4 +414,6 @@ class RockerBogieKinematics:
 
         linear_x = (s11 * b0 - s01 * b1) / det
         angular_z = (s00 * b1 - s01 * b0) / det
+        if not enable_steering:
+            angular_z /= self.geometry.skid_steer_track_scale
         return linear_x, angular_z

@@ -16,21 +16,34 @@
 
     <light type="directional" name="sun">
       <cast_shadows>true</cast_shadows>
-      <pose>0 0 10 0 0 0</pose>
-      <diffuse>0.9 0.9 0.85 1</diffuse>
-      <specular>0.2 0.2 0.2 1</specular>
+      <pose>0 0 12 0 0 0</pose>
+      <diffuse>0.92 0.90 0.85 1</diffuse>
+      <specular>0.25 0.25 0.25 1</specular>
       <direction>-0.4 0.3 -0.8</direction>
     </light>
 
+    <!-- Safety ground plane beneath terrain mesh -->
     <model name="ground_plane">
       <static>true</static>
+      <pose>0 0 -0.15 0 0 0</pose>
       <link name="link">
         <collision name="collision">
+          <geometry><plane><normal>0 0 1</normal><size>50 50</size></plane></geometry>
+        </collision>
+      </link>
+    </model>
+
+    <!-- Continuous terrain mesh: flat start pad, rocker-bogie berms, 13-deg ramp, rolling hills -->
+    <model name="proving_ground_terrain">
+      <static>true</static>
+      <pose>0 0 0 0 0 0</pose>
+      <link name="link">
+        <collision name="col">
           <geometry>
-            <plane>
-              <normal>0 0 1</normal>
-              <size>40 40</size>
-            </plane>
+            <mesh>
+              <uri>meshes/proving_ground.stl</uri>
+              <scale>1 1 1</scale>
+            </mesh>
           </geometry>
           <surface>
             <friction>
@@ -38,69 +51,152 @@
             </friction>
           </surface>
         </collision>
-        <visual name="visual">
+        <visual name="vis">
           <geometry>
-            <plane>
-              <normal>0 0 1</normal>
-              <size>40 40</size>
-            </plane>
+            <mesh>
+              <uri>meshes/proving_ground.stl</uri>
+              <scale>1 1 1</scale>
+            </mesh>
           </geometry>
           <material>
-            <ambient>0.38 0.34 0.28 1</ambient>
-            <diffuse>0.48 0.42 0.34 1</diffuse>
+            <ambient>0.46 0.38 0.30 1</ambient>
+            <diffuse>0.58 0.48 0.36 1</diffuse>
+            <specular>0.05 0.05 0.05 1</specular>
           </material>
         </visual>
       </link>
     </model>
 
-    <!-- Asymmetric climbable bumps (testing left vs right rocker-bogie articulation) -->
-    <model name="bump_left_1">
+    <!-- Arena Perimeter Walls (16m x 15m) -->
+    <model name="wall_north">
       <static>true</static>
-      <pose>1.0 0.25 0.025 0 0 0</pose>
+      <pose>0.5 7.5 0.30 0 0 0</pose>
       <link name="link">
-        <collision name="col"><geometry><box><size>0.18 0.45 0.05</size></box></geometry></collision>
+        <collision name="col"><geometry><box><size>16.2 0.25 0.60</size></box></geometry></collision>
         <visual name="vis">
-          <geometry><box><size>0.18 0.45 0.05</size></box></geometry>
-          <material><ambient>0.55 0.35 0.20 1</ambient><diffuse>0.65 0.42 0.25 1</diffuse></material>
+          <geometry><box><size>16.2 0.25 0.60</size></box></geometry>
+          <material><ambient>0.38 0.40 0.44 1</ambient><diffuse>0.50 0.52 0.56 1</diffuse></material>
         </visual>
       </link>
     </model>
 
-    <model name="bump_right_2">
+    <model name="wall_south">
       <static>true</static>
-      <pose>1.8 -0.25 0.030 0 0 0</pose>
+      <pose>0.5 -7.5 0.30 0 0 0</pose>
       <link name="link">
-        <collision name="col"><geometry><box><size>0.20 0.45 0.06</size></box></geometry></collision>
+        <collision name="col"><geometry><box><size>16.2 0.25 0.60</size></box></geometry></collision>
         <visual name="vis">
-          <geometry><box><size>0.20 0.45 0.06</size></box></geometry>
-          <material><ambient>0.55 0.35 0.20 1</ambient><diffuse>0.65 0.42 0.25 1</diffuse></material>
+          <geometry><box><size>16.2 0.25 0.60</size></box></geometry>
+          <material><ambient>0.38 0.40 0.44 1</ambient><diffuse>0.50 0.52 0.56 1</diffuse></material>
         </visual>
       </link>
     </model>
 
-    <!-- Gentle traversable ramp (testing rocker-bogie pitch & EKF 3D) -->
-    <model name="ramp_1">
+    <model name="wall_east">
       <static>true</static>
-      <pose>3.0 0.0 0.06 0 0.12 0</pose>
+      <pose>8.5 0.0 0.30 0 0 0</pose>
       <link name="link">
-        <collision name="col">
-          <geometry><box><size>1.6 2.0 0.10</size></box></geometry>
-        </collision>
+        <collision name="col"><geometry><box><size>0.25 15.25 0.60</size></box></geometry></collision>
         <visual name="vis">
-          <geometry><box><size>1.6 2.0 0.10</size></box></geometry>
-          <material><ambient>0.45 0.40 0.32 1</ambient><diffuse>0.55 0.48 0.38 1</diffuse></material>
+          <geometry><box><size>0.25 15.25 0.60</size></box></geometry>
+          <material><ambient>0.38 0.40 0.44 1</ambient><diffuse>0.50 0.52 0.56 1</diffuse></material>
         </visual>
       </link>
     </model>
 
-    <!-- Obstacles for Nav2 VoxelLayer & SmacHybrid avoidance -->
+    <model name="wall_west">
+      <static>true</static>
+      <pose>-7.5 0.0 0.30 0 0 0</pose>
+      <link name="link">
+        <collision name="col"><geometry><box><size>0.25 15.25 0.60</size></box></geometry></collision>
+        <visual name="vis">
+          <geometry><box><size>0.25 15.25 0.60</size></box></geometry>
+          <material><ambient>0.38 0.40 0.44 1</ambient><diffuse>0.50 0.52 0.56 1</diffuse></material>
+        </visual>
+      </link>
+    </model>
+
+    <!-- Lane Marker Pylons (flanking Articulation Lane & Ramp entrance) -->
+    <model name="pylon_lane_left">
+      <static>true</static>
+      <pose>1.6 1.15 0.20 0 0 0</pose>
+      <link name="link">
+        <collision name="col"><geometry><cylinder><radius>0.06</radius><length>0.40</length></cylinder></geometry></collision>
+        <visual name="vis">
+          <geometry><cylinder><radius>0.06</radius><length>0.40</length></cylinder></geometry>
+          <material><ambient>0.85 0.35 0.05 1</ambient><diffuse>0.95 0.45 0.08 1</diffuse></material>
+        </visual>
+      </link>
+    </model>
+
+    <model name="pylon_lane_right">
+      <static>true</static>
+      <pose>1.6 -1.15 0.20 0 0 0</pose>
+      <link name="link">
+        <collision name="col"><geometry><cylinder><radius>0.06</radius><length>0.40</length></cylinder></geometry></collision>
+        <visual name="vis">
+          <geometry><cylinder><radius>0.06</radius><length>0.40</length></cylinder></geometry>
+          <material><ambient>0.85 0.35 0.05 1</ambient><diffuse>0.95 0.45 0.08 1</diffuse></material>
+        </visual>
+      </link>
+    </model>
+
+    <model name="pylon_ramp_left">
+      <static>true</static>
+      <pose>1.5 4.7 0.20 0 0 0</pose>
+      <link name="link">
+        <collision name="col"><geometry><cylinder><radius>0.06</radius><length>0.40</length></cylinder></geometry></collision>
+        <visual name="vis">
+          <geometry><cylinder><radius>0.06</radius><length>0.40</length></cylinder></geometry>
+          <material><ambient>0.15 0.55 0.85 1</ambient><diffuse>0.20 0.65 0.95 1</diffuse></material>
+        </visual>
+      </link>
+    </model>
+
+    <model name="pylon_ramp_right">
+      <static>true</static>
+      <pose>1.5 2.0 0.20 0 0 0</pose>
+      <link name="link">
+        <collision name="col"><geometry><cylinder><radius>0.06</radius><length>0.40</length></cylinder></geometry></collision>
+        <visual name="vis">
+          <geometry><cylinder><radius>0.06</radius><length>0.40</length></cylinder></geometry>
+          <material><ambient>0.15 0.55 0.85 1</ambient><diffuse>0.20 0.65 0.95 1</diffuse></material>
+        </visual>
+      </link>
+    </model>
+
+    <!-- Nav2 Slalom Barriers & Obstacles (wide >=1.5m navigable corridors) -->
+    <model name="barrier_1">
+      <static>true</static>
+      <pose>2.0 -3.0 0.25 0 0 0.35</pose>
+      <link name="link">
+        <collision name="col"><geometry><box><size>1.2 0.35 0.50</size></box></geometry></collision>
+        <visual name="vis">
+          <geometry><box><size>1.2 0.35 0.50</size></box></geometry>
+          <material><ambient>0.75 0.25 0.15 1</ambient><diffuse>0.85 0.32 0.20 1</diffuse></material>
+        </visual>
+      </link>
+    </model>
+
+    <model name="barrier_2">
+      <static>true</static>
+      <pose>4.6 -4.6 0.25 0 0 -0.30</pose>
+      <link name="link">
+        <collision name="col"><geometry><box><size>1.2 0.35 0.50</size></box></geometry></collision>
+        <visual name="vis">
+          <geometry><box><size>1.2 0.35 0.50</size></box></geometry>
+          <material><ambient>0.75 0.25 0.15 1</ambient><diffuse>0.85 0.32 0.20 1</diffuse></material>
+        </visual>
+      </link>
+    </model>
+
     <model name="boulder_1">
       <static>true</static>
-      <pose>2.5 1.4 0.25 0 0 0</pose>
+      <pose>-2.2 2.6 0.25 0 0 0</pose>
       <link name="link">
-        <collision name="col"><geometry><box><size>0.6 0.6 0.5</size></box></geometry></collision>
+        <collision name="col"><geometry><cylinder><radius>0.40</radius><length>0.50</length></cylinder></geometry></collision>
         <visual name="vis">
-          <geometry><box><size>0.6 0.6 0.5</size></box></geometry>
+          <geometry><cylinder><radius>0.40</radius><length>0.50</length></cylinder></geometry>
           <material><ambient>0.35 0.35 0.38 1</ambient><diffuse>0.45 0.45 0.48 1</diffuse></material>
         </visual>
       </link>
@@ -108,12 +204,36 @@
 
     <model name="boulder_2">
       <static>true</static>
-      <pose>5.2 -1.2 0.3 0 0 0.4</pose>
+      <pose>-2.8 -2.8 0.25 0 0 0</pose>
       <link name="link">
-        <collision name="col"><geometry><cylinder><radius>0.4</radius><length>0.6</length></cylinder></geometry></collision>
+        <collision name="col"><geometry><cylinder><radius>0.45</radius><length>0.55</length></cylinder></geometry></collision>
         <visual name="vis">
-          <geometry><cylinder><radius>0.4</radius><length>0.6</length></cylinder></geometry>
+          <geometry><cylinder><radius>0.45</radius><length>0.55</length></cylinder></geometry>
           <material><ambient>0.35 0.35 0.38 1</ambient><diffuse>0.45 0.45 0.48 1</diffuse></material>
+        </visual>
+      </link>
+    </model>
+
+    <model name="boulder_3">
+      <static>true</static>
+      <pose>6.6 -2.2 0.25 0 0 0</pose>
+      <link name="link">
+        <collision name="col"><geometry><cylinder><radius>0.38</radius><length>0.50</length></cylinder></geometry></collision>
+        <visual name="vis">
+          <geometry><cylinder><radius>0.38</radius><length>0.50</length></cylinder></geometry>
+          <material><ambient>0.35 0.35 0.38 1</ambient><diffuse>0.45 0.45 0.48 1</diffuse></material>
+        </visual>
+      </link>
+    </model>
+
+    <model name="crate_1">
+      <static>true</static>
+      <pose>-4.5 0.0 0.28 0 0 0.25</pose>
+      <link name="link">
+        <collision name="col"><geometry><box><size>0.70 0.70 0.55</size></box></geometry></collision>
+        <visual name="vis">
+          <geometry><box><size>0.70 0.70 0.55</size></box></geometry>
+          <material><ambient>0.55 0.42 0.22 1</ambient><diffuse>0.68 0.52 0.28 1</diffuse></material>
         </visual>
       </link>
     </model>

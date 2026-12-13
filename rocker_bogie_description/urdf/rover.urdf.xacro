@@ -41,6 +41,12 @@
     <xacro:property name="susp_joint_type" value="revolute"/>
   </xacro:if>
 
+  <!-- Corner steering joints are revolute when enable_steering:=true, fixed at 0 rad otherwise -->
+  <xacro:property name="steer_joint_type" value="fixed"/>
+  <xacro:if value="$(arg enable_steering)">
+    <xacro:property name="steer_joint_type" value="revolute"/>
+  </xacro:if>
+
   <material name="chassis_gray">
     <color rgba="0.35 0.38 0.42 1.0"/>
   </material>
@@ -145,12 +151,14 @@
       </inertial>
     </link>
 
-    <joint name="${steer_joint}" type="revolute">
+    <joint name="${steer_joint}" type="${steer_joint_type}">
       <parent link="${parent_link}"/>
       <child link="${steer_link}"/>
       <origin xyz="${x} ${y} ${z}" rpy="0 0 0"/>
       <axis xyz="0 0 1"/>
-      <limit lower="${-steer_limit}" upper="${steer_limit}" effort="5.0" velocity="4.0"/>
+      <xacro:if value="$(arg enable_steering)">
+        <limit lower="${-steer_limit}" upper="${steer_limit}" effort="5.0" velocity="4.0"/>
+      </xacro:if>
     </joint>
 
     <xacro:drive_wheel
@@ -289,22 +297,24 @@
         <state_interface name="position"/>
         <state_interface name="velocity"/>
       </joint>
-      <joint name="front_steer_joint_left">
-        <command_interface name="position"/>
-        <state_interface name="position"/>
-      </joint>
-      <joint name="rear_steer_joint_left">
-        <command_interface name="position"/>
-        <state_interface name="position"/>
-      </joint>
-      <joint name="front_steer_joint_right">
-        <command_interface name="position"/>
-        <state_interface name="position"/>
-      </joint>
-      <joint name="rear_steer_joint_right">
-        <command_interface name="position"/>
-        <state_interface name="position"/>
-      </joint>
+      <xacro:if value="$(arg enable_steering)">
+        <joint name="front_steer_joint_left">
+          <command_interface name="position"/>
+          <state_interface name="position"/>
+        </joint>
+        <joint name="rear_steer_joint_left">
+          <command_interface name="position"/>
+          <state_interface name="position"/>
+        </joint>
+        <joint name="front_steer_joint_right">
+          <command_interface name="position"/>
+          <state_interface name="position"/>
+        </joint>
+        <joint name="rear_steer_joint_right">
+          <command_interface name="position"/>
+          <state_interface name="position"/>
+        </joint>
+      </xacro:if>
       <joint name="rocker_joint_left">
         <state_interface name="position"/>
       </joint>
@@ -322,6 +332,13 @@
     <gazebo>
       <plugin filename="gz_ros2_control-system" name="gz_ros2_control::GazeboSimROS2ControlPlugin">
         <parameters>$(arg sim_controllers_file)</parameters>
+      </plugin>
+      <plugin filename="gz-sim-pose-publisher-system" name="gz::sim::systems::PosePublisher">
+        <publish_link_pose>false</publish_link_pose>
+        <publish_model_pose>true</publish_model_pose>
+        <publish_nested_model_pose>true</publish_nested_model_pose>
+        <use_pose_vector_msg>false</use_pose_vector_msg>
+        <update_frequency>50</update_frequency>
       </plugin>
     </gazebo>
 

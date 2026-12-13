@@ -12,7 +12,9 @@ rocker_bogie_controller:
       max_wheel_angular_vel: 23.35  # [rad/s] (~223 RPM)
       linear_deadband: 0.001     # [m/s]
       angular_deadband: 0.001    # [rad/s]
+      skid_steer_track_scale: 1.4  # effective track multiplier for fixed-steer skid turns & odom
 
+    enable_steering: false       # false = 6-wheel fixed-steer skid-steer; true = 4-corner ST3215 Ackermann/point-turn
     cmd_vel_topic: "/cmd_vel"
     use_stamped_vel: false       # set true if Nav2 / teleop publishes TwistStamped
     wheel_commands_topic: "/wheel_controller/commands"

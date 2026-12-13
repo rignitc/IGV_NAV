@@ -126,6 +126,8 @@ class RockerBogieControllerNode(Node):
                 ('rover.max_wheel_angular_vel', 23.35),
                 ('rover.linear_deadband', 1e-3),
                 ('rover.angular_deadband', 1e-3),
+                ('rover.skid_steer_track_scale', 1.4),
+                ('enable_steering', False),
                 ('cmd_vel_topic', '/cmd_vel'),
                 ('use_stamped_vel', False),
                 ('wheel_commands_topic', '/wheel_controller/commands'),
@@ -169,8 +171,12 @@ class RockerBogieControllerNode(Node):
             ),
             linear_deadband=float(self.get_parameter('rover.linear_deadband').value),
             angular_deadband=float(self.get_parameter('rover.angular_deadband').value),
+            skid_steer_track_scale=float(
+                self.get_parameter('rover.skid_steer_track_scale').value
+            ),
         )
 
+        self.enable_steering = bool(self.get_parameter('enable_steering').value)
         self.cmd_vel_topic = str(self.get_parameter('cmd_vel_topic').value)
         self.use_stamped_vel = bool(self.get_parameter('use_stamped_vel').value)
         self.wheel_commands_topic = str(self.get_parameter('wheel_commands_topic').value)
@@ -271,11 +277,12 @@ class RockerBogieControllerNode(Node):
             angular_z,
             last_steering=self._last_steering,
             center_on_stop=self.center_steering_on_stop,
+            enable_steering=self.enable_steering,
         )
         self._last_steering = kin_out.steering
 
         target_wheels = kin_out.wheels
-        if self.steering_guard_enabled and kin_out.mode != 'stop':
+        if self.enable_steering and self.steering_guard_enabled and kin_out.mode != 'stop':
             if self._measured_steering is not None:
                 target_wheels, _ = self.kin.apply_steering_guard(
                     target_wheels,
@@ -305,9 +312,10 @@ class RockerBogieControllerNode(Node):
         wheel_msg.data = wheel_data
         self.wheel_pub.publish(wheel_msg)
 
-        steering_msg = Float64MultiArray()
-        steering_msg.data = steering_data
-        self.steering_pub.publish(steering_msg)
+        if self.enable_steering:
+            steering_msg = Float64MultiArray()
+            steering_msg.data = steering_data
+            self.steering_pub.publish(steering_msg)
 
         return wheel_data, steering_data
 
@@ -361,7 +369,9 @@ class RockerBogieControllerNode(Node):
             return None
 
         # Fall back to straight (0.0 rad) steering when running in drive-only mode.
-        steering_for_odom = steering if steering is not None else SteeringAngles()
+        steering_for_odom = (
+            steering if (self.enable_steering and steering is not None) else SteeringAngles()
+        )
 
         msg_stamp_ns = msg.header.stamp.sec * 1_000_000_000 + msg.header.stamp.nanosec
         stamp_ns = msg_stamp_ns if msg_stamp_ns > 0 else now_ns
@@ -373,7 +383,9 @@ class RockerBogieControllerNode(Node):
                 dt = raw_dt
         self._last_odom_time_ns = stamp_ns
 
-        linear_x, angular_z = self.kin.compute_body_twist(wheels, steering_for_odom)
+        linear_x, angular_z = self.kin.compute_body_twist(
+            wheels, steering_for_odom, enable_steering=self.enable_steering
+        )
         self._odom_state.step(linear_x, angular_z, dt)
 
         qz = math.sin(0.5 * self._odom_state.yaw)

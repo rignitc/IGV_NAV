@@ -121,6 +121,7 @@ def generate_launch_description():
         launch_arguments={
             'use_sim_time': LaunchConfiguration('use_sim_time'),
             'publish_tf': LaunchConfiguration('publish_odom_tf'),
+            'enable_steering': LaunchConfiguration('enable_steering'),
         }.items(),
         condition=IfCondition(LaunchConfiguration('launch_control_node')),
     )

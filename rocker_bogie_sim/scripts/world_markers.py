@@ -1,12 +1,18 @@
 #!/usr/bin/env python3
-"""Publish static Gazebo SDF world obstacles as MarkerArray for Foxglove/RViz."""
+"""Publish Gazebo SDF world terrain mesh and obstacles as MarkerArray for Foxglove."""
 
 import math
+import os
+import struct
 import xml.etree.ElementTree as ET
 
+import numpy as np
 import rclpy
+from geometry_msgs.msg import Point, PoseStamped, TransformStamped
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile
+from std_msgs.msg import ColorRGBA
+import tf2_ros
 from visualization_msgs.msg import Marker, MarkerArray
 
 
@@ -29,13 +35,73 @@ def _parse_floats(text: str, expected: int, default):
     return vals if len(vals) >= expected else list(default)
 
 
+def _height_color(z: float) -> ColorRGBA:
+    """Color terrain vertices by elevation for clear visual contrast in Foxglove."""
+    c = ColorRGBA()
+    c.a = 0.92
+    if z < -0.005:
+        c.r, c.g, c.b = 0.30, 0.28, 0.24
+    elif z < 0.015:
+        c.r, c.g, c.b = 0.44, 0.40, 0.32
+    elif z < 0.090:
+        t = (z - 0.015) / 0.075
+        c.r = 0.44 + 0.34 * t
+        c.g = 0.40 + 0.04 * t
+        c.b = 0.32 - 0.14 * t
+    else:
+        t = min(1.0, (z - 0.090) / 0.27)
+        c.r = 0.62 + 0.18 * t
+        c.g = 0.48 + 0.14 * t
+        c.b = 0.24 + 0.04 * t
+    return c
+
+
+def _stl_to_triangle_marker(stl_path: str, marker_id: int, stride: int = 3) -> Marker | None:
+    """Load binary STL and subsample triangles for lightweight Foxglove rendering."""
+    if not os.path.isfile(stl_path):
+        return None
+    with open(stl_path, "rb") as f:
+        f.read(80)
+        count_bytes = f.read(4)
+        if len(count_bytes) < 4:
+            return None
+        n_tris = struct.unpack("<I", count_bytes)[0]
+        rec_dtype = np.dtype([("n", "<f4", 3), ("v", "<f4", (3, 3)), ("attr", "<u2")])
+        data = np.fromfile(f, dtype=rec_dtype, count=n_tris)
+
+    tris = data["v"][::stride]
+    m = Marker()
+    m.header.frame_id = "odom"
+    m.ns = "sim_terrain"
+    m.id = marker_id
+    m.type = Marker.TRIANGLE_LIST
+    m.action = Marker.ADD
+    m.pose.orientation.w = 1.0
+    m.scale.x = 1.0
+    m.scale.y = 1.0
+    m.scale.z = 1.0
+
+    pts = []
+    cols = []
+    for tri in tris:
+        for v in tri:
+            p = Point()
+            p.x, p.y, p.z = float(v[0]), float(v[1]), float(v[2])
+            pts.append(p)
+            cols.append(_height_color(p.z))
+    m.points = pts
+    m.colors = cols
+    return m
+
+
 def _load_sdf_markers(sdf_path: str) -> list[Marker]:
     markers: list[Marker] = []
     tree = ET.parse(sdf_path)
-    root = tree.getroot()
-    world = root.find("world")
+    world = tree.getroot().find("world")
     if world is None:
         return markers
+
+    sdf_dir = os.path.dirname(os.path.abspath(sdf_path))
 
     for idx, model in enumerate(world.findall("model")):
         name = model.get("name", f"model_{idx}")
@@ -51,6 +117,15 @@ def _load_sdf_markers(sdf_path: str) -> list[Marker]:
             continue
         geom = visual.find("geometry")
         if geom is None:
+            continue
+
+        mesh = geom.find("mesh")
+        if mesh is not None:
+            uri = (mesh.findtext("uri") or "").strip()
+            mesh_path = uri if os.path.isabs(uri) else os.path.join(sdf_dir, uri)
+            tm = _stl_to_triangle_marker(mesh_path, idx, stride=1)
+            if tm is not None:
+                markers.append(tm)
             continue
 
         m = Marker()
@@ -95,21 +170,42 @@ class WorldMarkersNode(Node):
     def __init__(self):
         super().__init__("world_markers")
         self.declare_parameter("world", "")
+        self.declare_parameter("publish_gt_tf", False)
         world_path = self.get_parameter("world").get_parameter_value().string_value
+        self._publish_gt_tf = bool(self.get_parameter("publish_gt_tf").value)
         self._markers = _load_sdf_markers(world_path) if world_path else []
 
         qos = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
         self._pub = self.create_publisher(MarkerArray, "/sim_world_markers", qos)
-        self._timer = self.create_timer(1.0, self._publish)
+        self._timer = self.create_timer(3.0, self._publish)
         self._publish()
-        self.get_logger().info(f"Publishing {len(self._markers)} world markers from {world_path}")
+
+        if self._publish_gt_tf:
+            self._tf_broadcaster = tf2_ros.TransformBroadcaster(self)
+            self._pose_sub = self.create_subscription(
+                PoseStamped, "/sim_ground_truth_pose", self._pose_cb, 10
+            )
+        self.get_logger().info(
+            f"Publishing {len(self._markers)} world markers from {world_path} "
+            f"(publish_gt_tf={self._publish_gt_tf})"
+        )
+
+    def _pose_cb(self, msg: PoseStamped):
+        tf_msg = TransformStamped()
+        tf_msg.header.stamp = msg.header.stamp
+        tf_msg.header.frame_id = "odom"
+        tf_msg.child_frame_id = "base_footprint"
+        tf_msg.transform.translation.x = msg.pose.position.x
+        tf_msg.transform.translation.y = msg.pose.position.y
+        tf_msg.transform.translation.z = msg.pose.position.z
+        tf_msg.transform.rotation = msg.pose.orientation
+        self._tf_broadcaster.sendTransform(tf_msg)
 
     def _publish(self):
         if not self._markers:
             return
         msg = MarkerArray()
         for m in self._markers:
-            # Stamp 0 lets Foxglove/RViz render static markers in 'odom' without TF lookup lag
             m.header.stamp.sec = 0
             m.header.stamp.nanosec = 0
             msg.markers.append(m)

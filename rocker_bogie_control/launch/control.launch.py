@@ -38,6 +38,11 @@ def generate_launch_description():
             default_value='true',
             description='Publish odom -> base_footprint TF (set false when running EKF)',
         ),
+        DeclareLaunchArgument(
+            'enable_steering',
+            default_value='false',
+            description='Enable 4-corner Ackermann/point-turn steering (false = 6-wheel skid-steer)',
+        ),
         Node(
             package='rocker_bogie_control',
             executable='rocker_bogie_controller',
@@ -55,6 +60,9 @@ def generate_launch_description():
                     ),
                     'publish_tf': ParameterValue(
                         LaunchConfiguration('publish_tf'), value_type=bool
+                    ),
+                    'enable_steering': ParameterValue(
+                        LaunchConfiguration('enable_steering'), value_type=bool
                     ),
                 },
             ],

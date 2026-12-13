@@ -48,6 +48,7 @@ def _make_joint_state(wheel_map, steer_map, sec: int, nanosec: int = 0) -> Joint
 def test_cmd_vel_publishes_6_wheel_and_4_steering_arrays():
     node = RockerBogieControllerNode(
         parameter_overrides=[
+            Parameter('enable_steering', value=True),
             Parameter('cmd_vel_topic', value='/cmd_vel_pub_sub_test'),
             Parameter('wheel_commands_topic', value='/wheel_pub_sub_test'),
             Parameter('steering_commands_topic', value='/steer_pub_sub_test'),
@@ -95,7 +96,9 @@ def test_cmd_vel_publishes_6_wheel_and_4_steering_arrays():
 
 
 def test_watchdog_stops_wheels_and_preserves_steering():
-    node = RockerBogieControllerNode()
+    node = RockerBogieControllerNode(
+        parameter_overrides=[Parameter('enable_steering', value=True)]
+    )
     try:
         twist = Twist()
         twist.linear.x = 0.4
@@ -115,7 +118,9 @@ def test_watchdog_stops_wheels_and_preserves_steering():
 
 
 def test_steering_guard_holds_until_shuffled_joint_states_align():
-    node = RockerBogieControllerNode()
+    node = RockerBogieControllerNode(
+        parameter_overrides=[Parameter('enable_steering', value=True)]
+    )
     try:
         twist = Twist()
         twist.linear.x = 0.0
@@ -148,6 +153,7 @@ def test_steering_guard_holds_until_shuffled_joint_states_align():
 def test_direction_signs_and_odom_integration():
     node = RockerBogieControllerNode(
         parameter_overrides=[
+            Parameter('enable_steering', value=True),
             Parameter('wheel_direction_signs', value=[-1.0, -1.0, -1.0, 1.0, 1.0, 1.0]),
             Parameter('steering_direction_signs', value=[-1.0, -1.0, 1.0, 1.0]),
         ]
@@ -257,5 +263,42 @@ def test_odom_publishes_without_steering_joints():
         assert odom0 is not None and odom1 is not None
         assert odom1.twist.twist.linear.x == pytest.approx(0.3, abs=1e-4)
         assert odom1.pose.pose.position.x == pytest.approx(0.06, abs=1e-4)
+    finally:
+        node.destroy_node()
+
+
+def test_fixed_steer_skid_mode_and_odom():
+    node = RockerBogieControllerNode(
+        parameter_overrides=[
+            Parameter('odom_topic', value='/odom_skid_test'),
+            Parameter('publish_tf', value=False),
+        ]
+    )
+    try:
+        assert node.enable_steering is False
+        twist = Twist()
+        twist.linear.x = 0.0
+        twist.angular.z = 0.6
+        node._record_twist(twist, now_ns=1_000_000_000)
+
+        # Even with 0.0 steering feedback, steering guard must NOT hold skid-steer wheels
+        zero_steer = {name: 0.0 for name in node.steering_joints}
+        zero_wheels = {name: 0.0 for name in node.wheel_joints}
+        node.process_joint_state(
+            _make_joint_state(zero_wheels, zero_steer, sec=1), now_ns=1_000_000_000
+        )
+        wheels_cmd, steer_cmd = node.process_control_step(now_ns=1_020_000_000)
+        assert steer_cmd == pytest.approx([0.0] * 4)
+        assert all(w < 0.0 for w in wheels_cmd[:3])
+        assert all(w > 0.0 for w in wheels_cmd[3:])
+
+        wheel_fb = dict(zip(node.wheel_joints, wheels_cmd))
+        odom = node.process_joint_state(
+            _make_joint_state(wheel_fb, zero_steer, sec=1, nanosec=500_000_000),
+            now_ns=1_500_000_000,
+        )
+        assert odom is not None
+        assert odom.twist.twist.linear.x == pytest.approx(0.0, abs=1e-6)
+        assert odom.twist.twist.angular.z == pytest.approx(0.6, abs=1e-6)
     finally:
         node.destroy_node()

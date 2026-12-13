@@ -201,3 +201,46 @@ def test_odometry_rk2_semicircle():
     assert odom.x == pytest.approx(0.0, abs=1e-3)
     assert odom.y == pytest.approx(2.0, abs=1e-3)
     assert abs(odom.yaw) == pytest.approx(math.pi, abs=1e-6)
+
+
+@pytest.mark.parametrize(
+    'linear_x, angular_z',
+    [
+        (0.5, 0.0),
+        (-0.3, 0.0),
+        (0.5, 0.4),
+        (0.5, -0.4),
+        (0.0, 0.8),
+        (0.0, -0.8),
+    ],
+)
+def test_skid_steer_commands_and_roundtrip(
+    kin: RockerBogieKinematics, linear_x: float, angular_z: float
+):
+    cmd = kin.twist_to_commands(linear_x, angular_z, enable_steering=False)
+    assert cmd.mode == 'skid_steer'
+    assert cmd.steering == SteeringAngles()
+    w = cmd.wheels.as_tuple()
+    assert w[0] == pytest.approx(w[1])
+    assert w[1] == pytest.approx(w[2])
+    assert w[3] == pytest.approx(w[4])
+    assert w[4] == pytest.approx(w[5])
+
+    if angular_z > 0.0:
+        assert w[3] > w[0]
+    elif angular_z < 0.0:
+        assert w[0] > w[3]
+
+    recovered_vx, recovered_wz = kin.compute_body_twist(
+        cmd.wheels, cmd.steering, enable_steering=False
+    )
+    assert recovered_vx == pytest.approx(linear_x, abs=1e-9)
+    assert recovered_wz == pytest.approx(angular_z, abs=1e-9)
+
+
+def test_skid_steer_saturation_preserves_curvature(kin: RockerBogieKinematics):
+    cmd = kin.twist_to_commands(2.0, 2.0, enable_steering=False)
+    max_omega = kin.geometry.max_wheel_angular_vel
+    assert max(abs(w) for w in cmd.wheels.as_tuple()) == pytest.approx(max_omega)
+    vx, wz = kin.compute_body_twist(cmd.wheels, cmd.steering, enable_steering=False)
+    assert vx / wz == pytest.approx(1.0, abs=1e-6)

@@ -24,7 +24,7 @@ It covers the full pipeline from `/cmd_vel` and outdoor navigation (RealSense D4
    Standalone URDF/Xacro model with the 6 drive wheels, 4 corner steering pivots (`*_steer_joint_*`), and RealSense D435i / IMU frames.
 
 2. **Kinematics & High-Level Control (`rocker_bogie_control`)**  
-   Converts `/cmd_vel` (`Twist` or `TwistStamped`) into 6 wheel angular velocities and 4 Ackermann/point-turn steering angles, enforces steering-alignment & acceleration guards, and computes wheel odometry (`/odom`).
+   Defaults to **6-wheel fixed-steer skid-steer** (`enable_steering: false`) for `/cmd_vel` (`Twist` or `TwistStamped`) and `/odom`. Can be switched to 4-corner Ackermann/point-turn + steering-alignment guard via `enable_steering:=true` (or in `rover_params.yaml`).
 
 3. **`ros2_control` Hardware Plugins (`rocker_bogie_hardware`)**  
    - `Esp32DriveImuHardware`: pushes pins, signs, PID gains, and IMU config from YAML to the ESP32-S3 at startup and runs a 100 Hz `read()` / `write()` loop.  
@@ -45,7 +45,7 @@ It covers the full pipeline from `/cmd_vel` and outdoor navigation (RealSense D4
 <br>
 
 > [!NOTE]
-> **Steering Toggle:** `hardware.launch.py` defaults to `enable_steering:=false` (6-wheel differential mode) for initial bringup. Pass `enable_steering:=true` to enable the 4 ST3215 corner steering servos via `St3215SteeringHardware`.
+> **Steering Toggle:** `rover_params.yaml`, `hardware.launch.py`, and `sim.launch.py` all default to `enable_steering:=false` (**6-wheel fixed-steer skid-steer** with corner steering joints locked at `0.0 rad`). Pass `enable_steering:=true` (or set `enable_steering: true` in `rover_params.yaml`) to enable the 4 ST3215 corner steering servos and Ackermann/point-turn kinematics.
 
 ---
 

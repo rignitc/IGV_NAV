@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>IGV Rover — Base Station</title>
+<style>
+  :root{--bg:#0b1120;--card:#131c31;--bd:#23314f;--tx:#e2e8f0;--mut:#94a3b8;--acc:#38bdf8;--ok:#22c55e;--warn:#f59e0b;--err:#ef4444}
+  *{box-sizing:border-box;margin:0;padding:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+  body{background:var(--bg);color:var(--tx);padding:12px;font-size:14px}
+  header{display:flex;align-items:center;justify-content:space-between;background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:10px 14px;margin-bottom:12px;gap:10px;flex-wrap:wrap}
+  .title{font-weight:700;font-size:16px;display:flex;align-items:center;gap:10px}
+  .pill{padding:3px 9px;border-radius:999px;font-size:12px;font-weight:600;background:#1e293b;color:var(--acc)}
+  .pill.run{background:#064e3b;color:#6ee7b7}.pill.err{background:#7f1d1d;color:#fecaca}
+  .estop{background:var(--err);color:#fff;border:none;padding:9px 18px;border-radius:8px;font-weight:800;cursor:pointer;font-size:14px;letter-spacing:.4px}
+  .estop:hover{filter:brightness(1.1)}
+  .grid{display:grid;grid-template-columns:1.35fr 1fr;gap:12px}
+  @media(max-width:960px){.grid{grid-template-columns:1fr}}
+  .card{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:12px;margin-bottom:12px}
+  .card h3{font-size:13px;color:var(--mut);text-transform:uppercase;letter-spacing:.6px;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center}
+  canvas{width:100%;height:auto;background:#080d1a;border:1px solid var(--bd);border-radius:8px;display:block}
+  .btns{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  button.btn{background:#1e293b;color:var(--tx);border:1px solid #334155;border-radius:7px;padding:8px 10px;cursor:pointer;font-weight:600;font-size:12.5px}
+  button.btn:hover{border-color:var(--acc);color:#fff}
+  button.primary{background:#0284c7;border-color:#0ea5e9;color:#fff;grid-column:span 3}
+  .kv{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;text-align:center}
+  .kv div{background:#0b1324;padding:8px;border-radius:7px;border:1px solid #1e293b}
+  .kv span{display:block;font-size:11px;color:var(--mut)}.kv b{font-size:15px;color:#f8fafc}
+  .wheels{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin-top:8px}
+  .wbox{background:#0b1324;border:1px solid #1e293b;border-radius:6px;padding:6px;text-align:center;font-size:12px}
+  .hb{display:flex;gap:8px;flex-wrap:wrap}.dot{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--mut)}
+  .dot i{width:9px;height:9px;border-radius:50%;background:var(--err);display:inline-block}.dot.on i{background:var(--ok)}
+  .dpad{display:grid;grid-template-columns:repeat(3,54px);gap:6px;justify-content:center;margin-top:6px}
+  .dpad button{height:44px;font-size:16px}
+  .sliders{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:10px;font-size:12px;color:var(--mut)}
+  .sliders input{width:100%}
+  img.cam{width:100%;border-radius:8px;border:1px solid var(--bd);display:none;margin-top:8px}
+</style>
+</head>
+<body>
+<header>
+  <div class="title">
+    <span>IGV Rocker-Bogie Base Station</span>
+    <span id="statusPill" class="pill">CONNECTING</span>
+    <span id="signPill" class="pill" style="display:none;background:#7f1d1d;color:#fecaca">STOP SIGN</span>
+  </div>
+  <div style="display:flex;gap:8px;align-items:center">
+    <div class="hb">
+      <span class="dot" id="hbOdom"><i></i>Odom</span>
+      <span class="dot" id="hbImu"><i></i>IMU</span>
+      <span class="dot" id="hbCmd"><i></i>Drive</span>
+      <span class="dot" id="hbCam"><i></i>Cam</span>
+    </div>
+    <button class="estop" onclick="sendTask('ABORT')">STOP / ABORT</button>
+  </div>
+</header>
+
+<div class="grid">
+  <div>
+    <div class="card">
+      <h3>12m × 8m Robofest Arena Map <button class="btn" style="padding:3px 8px;font-size:11px" onclick="trail=[]">Clear Trail</button></h3>
+      <canvas id="map" width="760" height="500"></canvas>
+    </div>
+
+    <div class="card">
+      <h3>Pose &amp; IMU Attitude</h3>
+      <div class="kv">
+        <div><span>X [m]</span><b id="px">0.00</b></div>
+        <div><span>Y [m]</span><b id="py">0.00</b></div>
+        <div><span>Yaw [deg]</span><b id="pyaw">0.0</b></div>
+        <div><span>Speed [m/s]</span><b id="pvx">0.00</b></div>
+        <div><span>Pitch [deg]</span><b id="ipitch">0.0</b></div>
+        <div><span>Roll [deg]</span><b id="iroll">0.0</b></div>
+        <div><span>Turn [rad/s]</span><b id="pwz">0.00</b></div>
+        <div><span>Park Est</span><b id="parkEst">—</b></div>
+      </div>
+    </div>
+  </div>
+
+  <div>
+    <div class="card">
+      <h3>Challenge Task Runner</h3>
+      <div class="btns">
+        <button class="btn" onclick="sendTask('TASK_1')">Task 1: 4m Straight</button>
+        <button class="btn" onclick="sendTask('TASK_3')">Task 3: Box Detour</button>
+        <button class="btn" onclick="sendTask('TASK_2')">Task 2: Ramp &amp; H30</button>
+        <button class="btn" onclick="sendTask('TASK_4')">Task 4: Stop Sign</button>
+        <button class="btn" onclick="sendTask('TASK_5')">Task 5: Park Bay</button>
+        <button class="btn" onclick="sendSimStop()">Inject STOP (Sim)</button>
+        <button class="btn primary" onclick="sendTask('RUN_ALL')">Run Full 5-Task Mission</button>
+      </div>
+      <div class="sliders">
+        <label>Speed: <b id="vLbl">0.45</b> m/s<input type="range" id="vSlide" min="0.15" max="0.90" step="0.05" value="0.45" oninput="vLbl.textContent=this.value" onchange="pushSpeed()"></label>
+        <label>Turn: <b id="wLbl">0.75</b> rad/s<input type="range" id="wSlide" min="0.30" max="1.40" step="0.05" value="0.75" oninput="wLbl.textContent=this.value" onchange="pushSpeed()"></label>
+        <label>Hold: <b id="hLbl">4.0</b> s<input type="range" id="hSlide" min="1.0" max="6.0" step="0.5" value="4.0" oninput="hLbl.textContent=this.value" onchange="pushSpeed()"></label>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>6-Wheel Commands [rad/s]</h3>
+      <div class="wheels" id="wheels"></div>
+    </div>
+
+    <div class="card">
+      <h3>Manual Teleop (or W/A/S/D)</h3>
+      <div class="dpad">
+        <div></div><button class="btn" onmousedown="holdVel(0.35,0)" onmouseup="stopVel()" ontouchstart="holdVel(0.35,0)" ontouchend="stopVel()">▲</button><div></div>
+        <button class="btn" onmousedown="holdVel(0,0.6)" onmouseup="stopVel()" ontouchstart="holdVel(0,0.6)" ontouchend="stopVel()">◄</button>
+        <button class="btn" onclick="stopVel()">■</button>
+        <button class="btn" onmousedown="holdVel(0,-0.6)" onmouseup="stopVel()" ontouchstart="holdVel(0,-0.6)" ontouchend="stopVel()">►</button>
+        <div></div><button class="btn" onmousedown="holdVel(-0.35,0)" onmouseup="stopVel()" ontouchstart="holdVel(-0.35,0)" ontouchend="stopVel()">▼</button><div></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>D435i Camera Feed <button class="btn" style="padding:3px 8px;font-size:11px" id="camBtn" onclick="toggleCam()">Enable Stream</button></h3>
+      <img id="camImg" class="cam" alt="camera">
+    </div>
+  </div>
+</div>
+
+<script>
+const labels=['FL','ML','RL','FR','MR','RR'];
+document.getElementById('wheels').innerHTML=labels.map((l,i)=>`<div class="wbox"><div>${l}</div><b id="w${i}">0.00</b></div>`).join('');
+let trail=[],latest=null,velTimer=null,camOn=false;
+
+function postCmd(obj){fetch('/api/cmd',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(obj)}).catch(()=>{});}
+function sendTask(c){postCmd({type:'task',cmd:c});}
+function sendSimStop(){postCmd({type:'sign',event:'STOP'});}
+function pushSpeed(){postCmd({type:'task',cmd:`SET_SPEED:${vSlide.value}:${wSlide.value}:${hSlide.value}`});}
+function holdVel(vx,wz){stopVel();postCmd({type:'vel',vx,wz});velTimer=setInterval(()=>postCmd({type:'vel',vx,wz}),150);}
+function stopVel(){if(velTimer){clearInterval(velTimer);velTimer=null;}postCmd({type:'vel',vx:0,wz:0});}
+function toggleCam(){
+  camOn=!camOn;const img=document.getElementById('camImg'),btn=document.getElementById('camBtn');
+  if(camOn){img.src='/api/camera.mjpg';img.style.display='block';btn.textContent='Disable Stream';}
+  else{img.src='';img.style.display='none';btn.textContent='Enable Stream';}
+}
+
+document.addEventListener('keydown',e=>{
+  if(e.repeat||['INPUT'].includes(document.activeElement.tagName))return;
+  const k=e.key.toLowerCase();
+  if(k==='w')holdVel(0.35,0);else if(k==='s')holdVel(-0.35,0);
+  else if(k==='a')holdVel(0,0.6);else if(k==='d')holdVel(0,-0.6);
+  else if(k===' ')sendTask('ABORT');
+});
+document.addEventListener('keyup',e=>{if('wasd'.includes(e.key.toLowerCase()))stopVel();});
+
+const cv=document.getElementById('map'),ctx=cv.getContext('2d');
+function toPx(x,y){const pad=30,sx=(cv.width-2*pad)/12,sy=(cv.height-2*pad)/8;return[pad+(x+1.5)*sx,cv.height-pad-(y+1.5)*sy];}
+function drawBox(x,y,w,h,col,lbl){
+  const[px,py]=toPx(x-w/2,y+h/2),[px2,py2]=toPx(x+w/2,y-h/2);
+  ctx.fillStyle=col;ctx.fillRect(px,py,px2-px,py2-py);
+  ctx.strokeStyle='#334155';ctx.strokeRect(px,py,px2-px,py2-py);
+  if(lbl){ctx.fillStyle='#cbd5e1';ctx.font='11px sans-serif';ctx.fillText(lbl,px+4,py+14);}
+}
+function drawMap(){
+  ctx.clearRect(0,0,cv.width,cv.height);
+  drawBox(0,0,2,2,'rgba(34,197,94,0.12)','START');
+  drawBox(4,0,2,2,'rgba(34,197,94,0.12)','01 NAV STOP');
+  drawBox(6.2,0,0.6,0.6,'rgba(245,158,11,0.55)','02 BOX');
+  drawBox(5.6,2.5,3.2,2.0,'rgba(234,179,8,0.20)','03 RAMP (+15cm)');
+  drawBox(2.25,2.5,1.5,1.8,'rgba(148,163,184,0.20)','UNEVEN H30');
+  drawBox(5.5,5.7,0.3,0.3,'rgba(239,68,68,0.8)','STOP');
+  drawBox(8.75,5.0,2.5,2.0,'rgba(34,197,94,0.22)','05 PARK');
+
+  if(trail.length>1){
+    ctx.beginPath();ctx.strokeStyle='#38bdf8';ctx.lineWidth=2;
+    trail.forEach(([x,y],i)=>{const[px,py]=toPx(x,y);i?ctx.lineTo(px,py):ctx.moveTo(px,py);});
+    ctx.stroke();
+  }
+  if(latest){
+    if(latest.park){const[gx,gy]=toPx(latest.park.x,latest.park.y);ctx.fillStyle='#22c55e';ctx.beginPath();ctx.arc(gx,gy,5,0,7);ctx.fill();}
+    const[rx,ry]=toPx(latest.pose.x,latest.pose.y),rad=latest.pose.yaw_deg*Math.PI/180;
+    ctx.save();ctx.translate(rx,ry);ctx.rotate(-rad);
+    ctx.fillStyle='#38bdf8';ctx.beginPath();ctx.moveTo(12,0);ctx.lineTo(-8,-7);ctx.lineTo(-5,0);ctx.lineTo(-8,7);ctx.closePath();ctx.fill();
+    ctx.restore();
+  }
+}
+
+const es=new EventSource('/api/stream');
+es.onmessage=ev=>{
+  const d=JSON.parse(ev.data);latest=d;
+  const sp=document.getElementById('statusPill');
+  sp.textContent=d.status;sp.className='pill'+(d.status.startsWith('RUNNING')?' run':(d.status==='ABORTED'?' err':''));
+  document.getElementById('signPill').style.display=d.sign?'inline-block':'none';
+  ['odom','imu','cmd','cam'].forEach((k,i)=>{
+    const el=document.getElementById(['hbOdom','hbImu','hbCmd','hbCam'][i]);
+    el.className='dot'+(d.alive[k]?' on':'');
+  });
+  px.textContent=d.pose.x.toFixed(2);py.textContent=d.pose.y.toFixed(2);pyaw.textContent=d.pose.yaw_deg.toFixed(1);
+  pvx.textContent=d.vel.vx.toFixed(2);pwz.textContent=d.vel.wz.toFixed(2);
+  ipitch.textContent=d.imu.pitch.toFixed(1);iroll.textContent=d.imu.roll.toFixed(1);
+  parkEst.textContent=d.park?`${d.park.x},${d.park.y}`:'—';
+  d.wheel_cmd.forEach((v,i)=>document.getElementById('w'+i).textContent=v.toFixed(2));
+  const last=trail[trail.length-1];
+  if(!last||Math.hypot(d.pose.x-last[0],d.pose.y-last[1])>0.05){trail.push([d.pose.x,d.pose.y]);if(trail.length>600)trail.shift();}
+  drawMap();
+};
+drawMap();
+</script>
+</body>
+</html>

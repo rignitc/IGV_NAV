@@ -39,6 +39,11 @@ def generate_launch_description():
         default_value='false',
         description='Use D435i rgbd_odometry + robot_state_publisher (handheld without wheel /odom)',
     )
+    launch_rsp_arg = DeclareLaunchArgument(
+        'launch_rsp',
+        default_value='true',
+        description='Launch robot_state_publisher when use_visual_odom:=true (set false if hardware.launch.py is running)',
+    )
     rtabmap_params_arg = DeclareLaunchArgument(
         'rtabmap_params_file',
         default_value=default_rtabmap,
@@ -63,7 +68,9 @@ def generate_launch_description():
         executable='robot_state_publisher',
         output='screen',
         parameters=[{'robot_description': robot_description, 'use_sim_time': use_sim_time}],
-        condition=IfCondition(use_visual_odom),
+        condition=IfCondition(PythonExpression([
+            "'", use_visual_odom, "' == 'true' and '", LaunchConfiguration('launch_rsp'), "' == 'true'"
+        ])),
     )
 
     sensors_ekf_launch = IncludeLaunchDescription(
@@ -184,6 +191,7 @@ def generate_launch_description():
         launch_camera_arg,
         launch_nav2_arg,
         use_visual_odom_arg,
+        launch_rsp_arg,
         rtabmap_params_arg,
         nav2_params_arg,
         robot_state_publisher,

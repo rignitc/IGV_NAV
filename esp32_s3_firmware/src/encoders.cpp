@@ -116,6 +116,9 @@ void EncoderBank::detach_all()
     return;
   }
   for (std::size_t i = 0; i < kNumPcntEncoders; ++i) {
+    if (a_pins_[i] < 0 || b_pins_[i] < 0) {
+      continue;
+    }
     const pcnt_unit_t unit = static_cast<pcnt_unit_t>(i);
     pcnt_counter_pause(unit);
     pcnt_isr_handler_remove(unit);
@@ -144,12 +147,16 @@ bool EncoderBank::configure(
     a_pins_[i] = enc_a_pins[i];
     b_pins_[i] = enc_b_pins[i];
     signs_[i] = encoder_sign[i];
-    pinMode(a_pins_[i], INPUT_PULLUP);
-    pinMode(b_pins_[i], INPUT_PULLUP);
+    if (a_pins_[i] >= 0 && b_pins_[i] >= 0) {
+      pinMode(a_pins_[i], INPUT_PULLUP);
+      pinMode(b_pins_[i], INPUT_PULLUP);
+    }
   }
 
   for (std::size_t i = 0; i < kNumPcntEncoders; ++i) {
-    configure_pcnt_quad_unit(static_cast<int>(i), a_pins_[i], b_pins_[i]);
+    if (a_pins_[i] >= 0 && b_pins_[i] >= 0) {
+      configure_pcnt_quad_unit(static_cast<int>(i), a_pins_[i], b_pins_[i]);
+    }
   }
 
   for (std::size_t i = 0; i < kNumIsrEncoders; ++i) {
@@ -157,10 +164,13 @@ bool EncoderBank::configure(
     IsrEncoderState & st = g_isr_states[i];
     st.pin_a = a_pins_[wheel_idx];
     st.pin_b = b_pins_[wheel_idx];
+    st.ticks = 0;
+    if (st.pin_a < 0 || st.pin_b < 0) {
+      continue;
+    }
     const uint8_t a = static_cast<uint8_t>(digitalRead(st.pin_a));
     const uint8_t b = static_cast<uint8_t>(digitalRead(st.pin_b));
     st.prev_ab = static_cast<uint8_t>((a << 1) | b);
-    st.ticks = 0;
     attachInterruptArg(digitalPinToInterrupt(st.pin_a), gpio_quad_isr, &st, CHANGE);
     attachInterruptArg(digitalPinToInterrupt(st.pin_b), gpio_quad_isr, &st, CHANGE);
   }
@@ -176,6 +186,9 @@ void EncoderBank::reset_all()
   }
   portENTER_CRITICAL(&g_enc_mux);
   for (std::size_t i = 0; i < kNumPcntEncoders; ++i) {
+    if (a_pins_[i] < 0 || b_pins_[i] < 0) {
+      continue;
+    }
     const pcnt_unit_t unit = static_cast<pcnt_unit_t>(i);
     pcnt_counter_pause(unit);
     pcnt_counter_clear(unit);
@@ -198,6 +211,10 @@ void EncoderBank::sample_all(int32_t ticks_out[NUM_WHEELS])
   }
 
   for (std::size_t i = 0; i < kNumPcntEncoders; ++i) {
+    if (a_pins_[i] < 0 || b_pins_[i] < 0) {
+      ticks_out[i] = 0;
+      continue;
+    }
     int16_t count = 0;
     int32_t overflow = 0;
     portENTER_CRITICAL(&g_enc_mux);

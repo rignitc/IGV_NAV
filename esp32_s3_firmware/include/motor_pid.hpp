@@ -26,6 +26,7 @@ private:
   int8_t pwm_pins_[NUM_WHEELS]{-1, -1, -1, -1, -1, -1};
   int8_t dir_pins_[NUM_WHEELS]{-1, -1, -1, -1, -1, -1};
   int8_t dir_signs_[NUM_WHEELS]{1, 1, 1, 1, 1, 1};
+  bool enc_enabled_[NUM_WHEELS]{true, true, true, true, true, true};
 
   float kp_ = 0.12f;
   float ki_ = 0.35f;

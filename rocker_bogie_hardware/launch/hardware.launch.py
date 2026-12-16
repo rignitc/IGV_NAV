@@ -55,6 +55,11 @@ def generate_launch_description():
         default_value='true',
         description='Have rocker_bogie_control publish odom -> base_footprint TF (set false when using EKF)',
     )
+    enable_wheel_odom_arg = DeclareLaunchArgument(
+        'enable_wheel_odom',
+        default_value='true',
+        description='Publish wheel /odom from rocker_bogie_control (set false when using D435i visual odom without encoders)',
+    )
 
     robot_description = ParameterValue(
         Command([
@@ -121,6 +126,7 @@ def generate_launch_description():
         launch_arguments={
             'use_sim_time': LaunchConfiguration('use_sim_time'),
             'publish_tf': LaunchConfiguration('publish_odom_tf'),
+            'enable_odometry': LaunchConfiguration('enable_wheel_odom'),
             'enable_steering': LaunchConfiguration('enable_steering'),
         }.items(),
         condition=IfCondition(LaunchConfiguration('launch_control_node')),
@@ -134,6 +140,7 @@ def generate_launch_description():
         launch_control_arg,
         use_sim_time_arg,
         publish_odom_tf_arg,
+        enable_wheel_odom_arg,
         robot_state_publisher,
         ros2_control_node,
         joint_state_broadcaster_spawner,

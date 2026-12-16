@@ -183,12 +183,37 @@ bool is_safe_esp32_s3_gpio(int gpio, std::string & reason)
   return true;
 }
 
-bool validate_esp32_s3_pin_config(const PiToEspConfig & cfg, std::string & error_out)
+bool is_safe_esp32_classic_gpio(int gpio, std::string & reason)
+{
+  if (gpio < 0 || gpio > 39) {
+    reason = "GPIO " + std::to_string(gpio) + " out of ESP32 range [0, 39]";
+    return false;
+  }
+  if (gpio >= 6 && gpio <= 11) {
+    reason = "GPIO " + std::to_string(gpio) + " is reserved for SPI Flash";
+    return false;
+  }
+  if (gpio == 1 || gpio == 3 || gpio == 0 || gpio == 12) {
+    reason = "GPIO " + std::to_string(gpio) + " is reserved for UART0 or boot strapping";
+    return false;
+  }
+  if (gpio == 20 || gpio == 24 || (gpio >= 28 && gpio <= 31) || gpio == 37 || gpio == 38) {
+    reason = "GPIO " + std::to_string(gpio) + " is not exposed on ESP32-WROOM-32";
+    return false;
+  }
+  return true;
+}
+
+bool validate_pin_config(
+  const PiToEspConfig & cfg, bool is_classic_esp32, std::string & error_out)
 {
   std::unordered_set<int> used_pins;
   auto check_pin = [&](int pin, const char * label) -> bool {
       std::string reason;
-      if (!is_safe_esp32_s3_gpio(pin, reason)) {
+      const bool ok = is_classic_esp32
+        ? is_safe_esp32_classic_gpio(pin, reason)
+        : is_safe_esp32_s3_gpio(pin, reason);
+      if (!ok) {
         error_out = std::string(label) + ": " + reason;
         return false;
       }
@@ -201,11 +226,16 @@ bool validate_esp32_s3_pin_config(const PiToEspConfig & cfg, std::string & error
 
   for (std::size_t i = 0; i < NUM_WHEELS; ++i) {
     if (!check_pin(cfg.pwm_pins[i], "pwm_pins") ||
-      !check_pin(cfg.dir_pins[i], "dir_pins") ||
-      !check_pin(cfg.enc_a_pins[i], "enc_a_pins") ||
-      !check_pin(cfg.enc_b_pins[i], "enc_b_pins"))
+      !check_pin(cfg.dir_pins[i], "dir_pins"))
     {
       return false;
+    }
+    if (cfg.enc_a_pins[i] >= 0 || cfg.enc_b_pins[i] >= 0) {
+      if (!check_pin(cfg.enc_a_pins[i], "enc_a_pins") ||
+        !check_pin(cfg.enc_b_pins[i], "enc_b_pins"))
+      {
+        return false;
+      }
     }
   }
   if (cfg.imu_type != IMU_NONE) {
@@ -216,6 +246,11 @@ bool validate_esp32_s3_pin_config(const PiToEspConfig & cfg, std::string & error
     }
   }
   return true;
+}
+
+bool validate_esp32_s3_pin_config(const PiToEspConfig & cfg, std::string & error_out)
+{
+  return validate_pin_config(cfg, false, error_out);
 }
 
 bool load_hardware_config_from_yaml(
@@ -338,7 +373,9 @@ bool load_hardware_config_from_yaml(
       }
     }
 
-    if (!validate_esp32_s3_pin_config(out.esp_cfg, error_out)) {
+    const std::string board_type = root["board_type"] ? root["board_type"].as<std::string>() : "esp32s3";
+    const bool is_classic_esp32 = (board_type == "esp32" || board_type == "esp32dev");
+    if (!validate_pin_config(out.esp_cfg, is_classic_esp32, error_out)) {
       return false;
     }
   } catch (const YAML::Exception & e) {

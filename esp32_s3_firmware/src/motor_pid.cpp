@@ -53,6 +53,7 @@ void MotorPidBank::configure(const PiToEspConfig & cfg)
     pwm_pins_[i] = cfg.pwm_pins[i];
     dir_pins_[i] = cfg.dir_pins[i];
     dir_signs_[i] = cfg.motor_dir_sign[i];
+    enc_enabled_[i] = (cfg.enc_a_pins[i] >= 0 && cfg.enc_b_pins[i] >= 0);
     integral_[i] = 0.0f;
     prev_meas_[i] = 0.0f;
 
@@ -113,19 +114,25 @@ void MotorPidBank::update(
       continue;
     }
 
-    const float err = target - meas;
-    const float d_meas = (meas - prev_meas_[i]) / dt_s;
-    prev_meas_[i] = meas;
+    float duty = kff_ * target;
+    if (enc_enabled_[i]) {
+      const float err = target - meas;
+      const float d_meas = (meas - prev_meas_[i]) / dt_s;
+      prev_meas_[i] = meas;
 
-    if (ki_ > 0.0f) {
-      integral_[i] += err * dt_s;
-      const float max_i = 1.0f / ki_;
-      integral_[i] = std::clamp(integral_[i], -max_i, max_i);
+      if (ki_ > 0.0f) {
+        integral_[i] += err * dt_s;
+        const float max_i = 1.0f / ki_;
+        integral_[i] = std::clamp(integral_[i], -max_i, max_i);
+      } else {
+        integral_[i] = 0.0f;
+      }
+
+      duty += kp_ * err + ki_ * integral_[i] - kd_ * d_meas;
     } else {
       integral_[i] = 0.0f;
+      prev_meas_[i] = 0.0f;
     }
-
-    float duty = kff_ * target + kp_ * err + ki_ * integral_[i] - kd_ * d_meas;
 
     if (pwm_min_duty_ > 0.0f && std::fabs(duty) > 1e-4f) {
       const float sign = (duty >= 0.0f) ? 1.0f : -1.0f;

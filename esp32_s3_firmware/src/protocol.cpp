@@ -9,8 +9,23 @@ namespace esp32_firmware
 namespace
 {
 
-bool is_safe_esp32_s3_gpio(int8_t gpio)
+bool is_safe_gpio(int8_t gpio)
 {
+#ifdef TARGET_ESP32_CLASSIC
+  if (gpio < 0 || gpio > 39) {
+    return false;
+  }
+  if (gpio >= 6 && gpio <= 11) {
+    return false;  // SPI Flash
+  }
+  if (gpio == 1 || gpio == 3 || gpio == 0 || gpio == 12) {
+    return false;  // UART0 / strapping
+  }
+  if (gpio == 20 || gpio == 24 || (gpio >= 28 && gpio <= 31) || gpio == 37 || gpio == 38) {
+    return false;  // Not exposed on ESP32-WROOM-32
+  }
+  return true;
+#else
   if (gpio < 0 || gpio > 48) {
     return false;
   }
@@ -24,6 +39,7 @@ bool is_safe_esp32_s3_gpio(int8_t gpio)
     return false;  // Boot strapping pins
   }
   return true;
+#endif
 }
 
 }  // namespace
@@ -161,7 +177,7 @@ uint8_t validate_config(const PiToEspConfig & cfg)
 
   uint64_t used_mask = 0;
   auto check_pin = [&](int8_t pin) {
-      if (!is_safe_esp32_s3_gpio(pin)) {
+      if (!is_safe_gpio(pin)) {
         status |= ACK_ERR_BAD_PIN;
         return;
       }
@@ -175,8 +191,10 @@ uint8_t validate_config(const PiToEspConfig & cfg)
   for (std::size_t i = 0; i < NUM_WHEELS; ++i) {
     check_pin(cfg.pwm_pins[i]);
     check_pin(cfg.dir_pins[i]);
-    check_pin(cfg.enc_a_pins[i]);
-    check_pin(cfg.enc_b_pins[i]);
+    if (cfg.enc_a_pins[i] >= 0 || cfg.enc_b_pins[i] >= 0) {
+      check_pin(cfg.enc_a_pins[i]);
+      check_pin(cfg.enc_b_pins[i]);
+    }
     if ((cfg.motor_dir_sign[i] != 1 && cfg.motor_dir_sign[i] != -1) ||
       (cfg.encoder_sign[i] != 1 && cfg.encoder_sign[i] != -1))
     {

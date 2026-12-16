@@ -1,10 +1,10 @@
 rocker_bogie_controller:
   ros__parameters:
     rover:
-      d1: 0.177                  # [m] half-track from centerline to corner steering pivots
+      d1: 0.350                  # [m] half-track from centerline to corner steering pivots (70 cm outer track)
       d2: 0.310                  # [m] longitudinal distance from middle axle to rear pivots
       d3: 0.274                  # [m] longitudinal distance from middle axle to front pivots
-      d4: 0.253                  # [m] half-track from centerline to middle wheels
+      d4: 0.150                  # [m] half-track from centerline to middle wheels (30 cm inner track)
       wheel_radius: 0.075        # [m]
       min_turning_radius: 0.45   # [m]
       max_turning_radius: 25.0   # [m] curves flatter than this snap to straight driving

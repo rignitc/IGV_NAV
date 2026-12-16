@@ -17,10 +17,10 @@
   </xacro:unless>
 
   <!-- Rover dimensions matching rocker_bogie_control/config/rover_params.yaml -->
-  <xacro:property name="d1" value="0.177"/>
+  <xacro:property name="d1" value="0.350"/>
   <xacro:property name="d2" value="0.310"/>
   <xacro:property name="d3" value="0.274"/>
-  <xacro:property name="d4" value="0.253"/>
+  <xacro:property name="d4" value="0.150"/>
   <xacro:property name="wheel_radius" value="0.075"/>
   <xacro:property name="wheel_width" value="0.065"/>
   <xacro:property name="chassis_height_above_axle" value="0.145"/>

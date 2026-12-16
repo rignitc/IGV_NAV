@@ -221,10 +221,10 @@ def test_skid_steer_commands_and_roundtrip(
     assert cmd.mode == 'skid_steer'
     assert cmd.steering == SteeringAngles()
     w = cmd.wheels.as_tuple()
-    assert w[0] == pytest.approx(w[1])
-    assert w[1] == pytest.approx(w[2])
-    assert w[3] == pytest.approx(w[4])
-    assert w[4] == pytest.approx(w[5])
+    assert w[0] == pytest.approx(w[2])
+    assert w[3] == pytest.approx(w[5])
+    if linear_x == 0.0 and angular_z != 0.0 and kin.geometry.d4 != kin.geometry.d1:
+        assert abs(w[1]) != pytest.approx(abs(w[0]))
 
     if angular_z > 0.0:
         assert w[3] > w[0]

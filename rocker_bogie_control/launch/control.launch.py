@@ -39,6 +39,11 @@ def generate_launch_description():
             description='Publish odom -> base_footprint TF (set false when running EKF)',
         ),
         DeclareLaunchArgument(
+            'enable_odometry',
+            default_value='true',
+            description='Publish wheel /odom (set false when using visual odometry without encoders)',
+        ),
+        DeclareLaunchArgument(
             'enable_steering',
             default_value='false',
             description='Enable 4-corner Ackermann/point-turn steering (false = 6-wheel skid-steer)',
@@ -60,6 +65,9 @@ def generate_launch_description():
                     ),
                     'publish_tf': ParameterValue(
                         LaunchConfiguration('publish_tf'), value_type=bool
+                    ),
+                    'enable_odometry': ParameterValue(
+                        LaunchConfiguration('enable_odometry'), value_type=bool
                     ),
                     'enable_steering': ParameterValue(
                         LaunchConfiguration('enable_steering'), value_type=bool

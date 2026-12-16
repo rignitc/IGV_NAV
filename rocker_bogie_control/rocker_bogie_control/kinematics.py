@@ -239,20 +239,20 @@ class RockerBogieKinematics:
 
     def _compute_skid_steer(self, linear_x: float, angular_z: float) -> KinematicsOutput:
         g = self.geometry
-        half_track = g.skid_effective_half_track
-        v_left = linear_x - angular_z * half_track
-        v_right = linear_x + angular_z * half_track
+        scale_y = g.skid_steer_track_scale
+        raw_vels = [
+            linear_x - angular_z * y * scale_y
+            for _, _, y, _ in self._wheel_layout
+        ]
 
-        peak = max(abs(v_left), abs(v_right))
+        peak = max(abs(v) for v in raw_vels)
         if peak > g.max_wheel_linear_vel and peak > 0.0:
-            scale = g.max_wheel_linear_vel / peak
-            v_left *= scale
-            v_right *= scale
+            ratio = g.max_wheel_linear_vel / peak
+            raw_vels = [v * ratio for v in raw_vels]
 
-        w_left = v_left / g.wheel_radius
-        w_right = v_right / g.wheel_radius
+        wheel_omegas = [v / g.wheel_radius for v in raw_vels]
         return KinematicsOutput(
-            wheels=WheelVelocities(w_left, w_left, w_left, w_right, w_right, w_right),
+            wheels=WheelVelocities.from_sequence(wheel_omegas),
             steering=SteeringAngles(),
             mode='skid_steer',
         )

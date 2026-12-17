@@ -135,6 +135,19 @@ class PocMissionExecutive(Node):
 
     def _drive_to(self, tx: float, ty: float, tol: float = 0.08, check_stop_sign: bool = False) -> bool:
         stop_handled = False
+        while rclpy.ok() and self._pose is None and not self._abort:
+            rclpy.spin_once(self, timeout_sec=0.05)
+        if self._abort or self._pose is None:
+            return False
+
+        sx, sy, _ = self._pose
+        seg_dx, seg_dy = tx - sx, ty - sy
+        seg_len = math.hypot(seg_dx, seg_dy)
+        use_line = seg_len > 0.25
+        ux = seg_dx / seg_len if use_line else 1.0
+        uy = seg_dy / seg_len if use_line else 0.0
+        path_yaw = math.atan2(seg_dy, seg_dx) if use_line else self._pose[2]
+
         while rclpy.ok() and not self._abort:
             rclpy.spin_once(self, timeout_sec=0.05)
             if self._pose is None:
@@ -150,20 +163,29 @@ class PocMissionExecutive(Node):
             x, y, yaw = self._pose
             dx, dy = tx - x, ty - y
             dist = math.hypot(dx, dy)
-            if dist <= tol:
+            s_rem = dx * ux + dy * uy if use_line else dist
+            if dist <= tol or (use_line and s_rem <= tol):
                 return self._stop_rover(0.3)
 
-            heading = math.atan2(dy, dx)
-            e_yaw = _wrap_angle(heading - yaw)
-            if abs(e_yaw) > 0.65:
-                if not self._rotate_to(heading, tol=0.10):
+            if use_line:
+                # Cross-track error (+ = left of path) pulls rover back onto the centerline
+                cte = (x - sx) * (-uy) + (y - sy) * ux
+                cte_corr = max(-0.55, min(0.55, math.atan(1.4 * cte)))
+                target_yaw = _wrap_angle(path_yaw - cte_corr)
+            else:
+                target_yaw = math.atan2(dy, dx)
+
+            e_yaw = _wrap_angle(target_yaw - yaw)
+            if abs(e_yaw) > 0.70:
+                if not self._rotate_to(target_yaw, tol=0.10):
                     return False
                 continue
 
             cmd = Twist()
-            v = self._v_nom if dist > 0.35 else max(0.12, self._v_nom * (dist / 0.35))
+            rem = s_rem if use_line else dist
+            v = self._v_nom if rem > 0.35 else max(0.12, self._v_nom * (rem / 0.35))
             cmd.linear.x = v
-            cmd.angular.z = max(-0.45, min(0.45, 1.5 * e_yaw))
+            cmd.angular.z = max(-0.55, min(0.55, 2.0 * e_yaw))
             self._cmd_pub.publish(cmd)
         self._cmd_pub.publish(Twist())
         return False

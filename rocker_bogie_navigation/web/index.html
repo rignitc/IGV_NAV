@@ -32,7 +32,7 @@
   .dot i{width:9px;height:9px;border-radius:50%;background:var(--err);display:inline-block}.dot.on i{background:var(--ok)}
   .dpad{display:grid;grid-template-columns:repeat(3,54px);gap:6px;justify-content:center;margin-top:6px}
   .dpad button{height:44px;font-size:16px}
-  .sliders{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:10px;font-size:12px;color:var(--mut)}
+  .sliders{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px;font-size:12px;color:var(--mut)}
   .sliders input{width:100%}
   img.cam{width:100%;border-radius:8px;border:1px solid var(--bd);display:none;margin-top:8px}
 </style>
@@ -90,9 +90,10 @@
         <button class="btn primary" onclick="sendTask('RUN_ALL')">Run Full 5-Task Mission</button>
       </div>
       <div class="sliders">
-        <label>Speed: <b id="vLbl">0.45</b> m/s<input type="range" id="vSlide" min="0.15" max="0.90" step="0.05" value="0.45" oninput="vLbl.textContent=this.value" onchange="pushSpeed()"></label>
-        <label>Turn: <b id="wLbl">0.75</b> rad/s<input type="range" id="wSlide" min="0.30" max="1.40" step="0.05" value="0.75" oninput="wLbl.textContent=this.value" onchange="pushSpeed()"></label>
+        <label>Speed: <b id="vLbl">0.35</b> m/s<input type="range" id="vSlide" min="0.15" max="0.90" step="0.05" value="0.35" oninput="vLbl.textContent=this.value" onchange="pushSpeed()"></label>
+        <label>Turn: <b id="wLbl">0.45</b> rad/s<input type="range" id="wSlide" min="0.25" max="1.20" step="0.05" value="0.45" oninput="wLbl.textContent=this.value" onchange="pushSpeed()"></label>
         <label>Hold: <b id="hLbl">4.0</b> s<input type="range" id="hSlide" min="1.0" max="6.0" step="0.5" value="4.0" oninput="hLbl.textContent=this.value" onchange="pushSpeed()"></label>
+        <label>T1 Dist: <b id="dLbl">4.00</b> m<input type="range" id="dSlide" min="3.80" max="4.40" step="0.02" value="4.00" oninput="dLbl.textContent=Number(this.value).toFixed(2)" onchange="pushSpeed()"></label>
       </div>
     </div>
 
@@ -127,7 +128,7 @@ let trail=[],latest=null,velTimer=null,camOn=false;
 function postCmd(obj){fetch('/api/cmd',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(obj)}).catch(()=>{});}
 function sendTask(c){postCmd({type:'task',cmd:c});}
 function sendSimStop(){postCmd({type:'sign',event:'STOP'});}
-function pushSpeed(){postCmd({type:'task',cmd:`SET_SPEED:${vSlide.value}:${wSlide.value}:${hSlide.value}`});}
+function pushSpeed(){postCmd({type:'task',cmd:`SET_SPEED:${vSlide.value}:${wSlide.value}:${hSlide.value}:${dSlide.value}`});}
 function holdVel(vx,wz){stopVel();postCmd({type:'vel',vx,wz});velTimer=setInterval(()=>postCmd({type:'vel',vx,wz}),150);}
 function stopVel(){if(velTimer){clearInterval(velTimer);velTimer=null;}postCmd({type:'vel',vx:0,wz:0});}
 function toggleCam(){

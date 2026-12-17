@@ -24,9 +24,10 @@ class PocMissionExecutive(Node):
         super().__init__("poc_mission_executive")
         self.declare_parameter("odom_topic", "/odom")
         self.declare_parameter("use_gt_pose", False)
-        self.declare_parameter("nominal_speed", 0.45)
-        self.declare_parameter("turn_speed", 0.75)
+        self.declare_parameter("nominal_speed", 0.35)
+        self.declare_parameter("turn_speed", 0.45)
         self.declare_parameter("stop_hold_sec", 4.0)
+        self.declare_parameter("task1_distance_m", 4.0)
         self.declare_parameter("auto_start", False)
 
         odom_topic = str(self.get_parameter("odom_topic").value)
@@ -34,6 +35,7 @@ class PocMissionExecutive(Node):
         self._v_nom = float(self.get_parameter("nominal_speed").value)
         self._w_turn = float(self.get_parameter("turn_speed").value)
         self._stop_hold_sec = float(self.get_parameter("stop_hold_sec").value)
+        self._task1_dist = float(self.get_parameter("task1_distance_m").value)
         self._auto_start = bool(self.get_parameter("auto_start").value)
 
         self._pose = None  # (x, y, yaw)
@@ -90,13 +92,15 @@ class PocMissionExecutive(Node):
             self._set_status("ABORTED")
         elif cmd.startswith("SET_SPEED:"):
             parts = cmd.split(":")
-            if len(parts) == 4:
+            if len(parts) >= 4:
                 try:
                     self._v_nom = max(0.1, min(1.5, float(parts[1])))
                     self._w_turn = max(0.2, min(2.0, float(parts[2])))
                     self._stop_hold_sec = max(0.5, min(10.0, float(parts[3])))
+                    if len(parts) >= 5:
+                        self._task1_dist = max(0.5, min(6.0, float(parts[4])))
                     self.get_logger().info(
-                        f"Updated params: v={self._v_nom:.2f}, w={self._w_turn:.2f}, hold={self._stop_hold_sec:.1f}s"
+                        f"Updated params: v={self._v_nom:.2f}, w={self._w_turn:.2f}, hold={self._stop_hold_sec:.1f}s, d1={self._task1_dist:.2f}m"
                     )
                 except ValueError:
                     pass
@@ -164,22 +168,46 @@ class PocMissionExecutive(Node):
         self._cmd_pub.publish(Twist())
         return False
 
-    def _run_task(self, name: str) -> bool:
+    def _rel_point(self, x0: float, y0: float, yaw0: float, dx: float, dy: float):
+        c, s = math.cos(yaw0), math.sin(yaw0)
+        return x0 + dx * c - dy * s, y0 + dx * s + dy * c
+
+    def _run_task(self, name: str, relative: bool = False) -> bool:
+        x0, y0, yaw0 = self._pose if self._pose is not None else (0.0, 0.0, 0.0)
         if name == "TASK_1":
             self._set_status("RUNNING:TASK_1")
-            self.get_logger().info("=== TASK 1: Straight Nav (0,0) -> (4.0, 0.0) [01 NAV STOP] ===")
-            return self._drive_to(4.0, 0.0, tol=0.03) and self._stop_rover(2.0)
+            tx, ty = (
+                self._rel_point(x0, y0, yaw0, self._task1_dist, 0.0)
+                if relative
+                else (self._task1_dist, 0.0)
+            )
+            self.get_logger().info(
+                f"=== TASK 1: Straight Nav ({x0:.2f},{y0:.2f}) -> ({tx:.2f},{ty:.2f}) [d={self._task1_dist:.2f}m] ==="
+            )
+            return self._drive_to(tx, ty, tol=0.02) and self._stop_rover(2.0)
         if name == "TASK_3":
             self._set_status("RUNNING:TASK_3")
-            self.get_logger().info("=== TASK 3: Static Box Detour around (6.2, 0.0) ===")
+            self.get_logger().info("=== TASK 3: Static Box Detour ===")
+            pts = (
+                [
+                    self._rel_point(x0, y0, yaw0, 1.0, 0.0),
+                    self._rel_point(x0, y0, yaw0, 2.2, -0.95),
+                    self._rel_point(x0, y0, yaw0, 3.6, 0.0),
+                ]
+                if relative
+                else [(5.0, 0.0), (6.2, -0.95), (8.0, 0.0)]
+            )
             return (
-                self._drive_to(5.0, 0.0, tol=0.12)
-                and self._drive_to(6.2, -0.95, tol=0.15)
-                and self._drive_to(8.0, 0.0, tol=0.15)
+                self._drive_to(pts[0][0], pts[0][1], tol=0.12)
+                and self._drive_to(pts[1][0], pts[1][1], tol=0.15)
+                and self._drive_to(pts[2][0], pts[2][1], tol=0.15)
             )
         if name == "TASK_2":
             self._set_status("RUNNING:TASK_2")
-            self.get_logger().info("=== TASK 2: Ramp & Uneven Terrain (8.0,2.5) -> (1.0,2.5) ===")
+            self.get_logger().info("=== TASK 2: Ramp & Uneven Terrain ===")
+            if relative:
+                tx, ty = self._rel_point(x0, y0, yaw0, 5.0, 0.0)
+                return self._drive_to(tx, ty, tol=0.12)
             return (
                 self._drive_to(8.0, 2.5, tol=0.15)
                 and self._drive_to(3.7, 2.5, tol=0.15)
@@ -189,14 +217,22 @@ class PocMissionExecutive(Node):
             self._set_status("RUNNING:TASK_4")
             self._stop_triggered = False
             self.get_logger().info("=== TASK 4: Top Lane & STOP Sign Action ===")
+            if relative:
+                tx, ty = self._rel_point(x0, y0, yaw0, 4.5, 0.0)
+                return self._drive_to(tx, ty, tol=0.12, check_stop_sign=True)
             return self._drive_to(1.0, 5.0, tol=0.15) and self._drive_to(
                 7.0, 5.0, tol=0.15, check_stop_sign=True
             )
         if name == "TASK_5":
             self._set_status("RUNNING:TASK_5")
-            tx, ty = self._park_pose if self._park_pose is not None else (8.75, 5.0)
+            if self._park_pose is not None:
+                tx, ty = self._park_pose
+            elif relative:
+                tx, ty = self._rel_point(x0, y0, yaw0, 2.0, 0.0)
+            else:
+                tx, ty = (8.75, 5.0)
             self.get_logger().info(f"=== TASK 5: Parking Bay Approach -> ({tx:.2f}, {ty:.2f}) ===")
-            return self._drive_to(tx, ty, tol=0.05) and self._stop_rover(0.8)
+            return self._drive_to(tx, ty, tol=0.04) and self._stop_rover(0.8)
         return True
 
     def spin_loop(self):
@@ -209,10 +245,11 @@ class PocMissionExecutive(Node):
             self._pending_cmd = None
             self._abort = False
 
-            tasks = ["TASK_1", "TASK_3", "TASK_2", "TASK_4", "TASK_5"] if cmd == "RUN_ALL" else [cmd]
+            is_full = cmd == "RUN_ALL"
+            tasks = ["TASK_1", "TASK_3", "TASK_2", "TASK_4", "TASK_5"] if is_full else [cmd]
             ok = True
             for t in tasks:
-                if not self._run_task(t):
+                if not self._run_task(t, relative=not is_full):
                     ok = False
                     break
             self._set_status("DONE" if ok else "ABORTED")
